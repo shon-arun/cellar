@@ -8,7 +8,7 @@ A local-only Django web application with admin-managed user access.
 
 ### Setup & Scaffolding
 - [x] Initialize repo (`README.md`, `.gitignore`)
-- [ ] Clone locally and create virtual environment
+- [x] Clone locally and create virtual environment
 - [ ] Install Django and freeze `requirements.txt`
 - [ ] Scaffold Django project and main app
 
