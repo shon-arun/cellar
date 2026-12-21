@@ -27,5 +27,5 @@ class ProfileAvatarForm(forms.ModelForm):
     def clean_avatar(self):
         avatar = self.cleaned_data.get('avatar')
         if isinstance(avatar, UploadedFile) and avatar.size > MAX_AVATAR_SIZE:
-            raise forms.ValidationError('Image file must be 2 MB or smaller.')
+            raise forms.ValidationError('Image file must be 5 MB or smaller.')
         return avatar
