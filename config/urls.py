@@ -18,8 +18,10 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
 from django.contrib.auth import views as auth_views
+from django.core.exceptions import PermissionDenied
 from django.templatetags.static import static as static_url
 from django.urls import include, path
+from django.views import defaults as default_views
 from django.views.generic.base import RedirectView
 
 from core import views as core_views
@@ -38,4 +40,16 @@ urlpatterns = [
 ]
 
 if settings.DEBUG:
+    urlpatterns += [
+        path(
+            '_errors/404/',
+            default_views.page_not_found,
+            kwargs={'exception': Exception('Page not found')},
+        ),
+        path(
+            '_errors/403/',
+            default_views.permission_denied,
+            kwargs={'exception': PermissionDenied()},
+        ),
+    ]
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

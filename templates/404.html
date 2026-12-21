@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+
+{% block title %}Page not found — cellar{% endblock %}
+
+{% block content %}
+<main class="container">
+    <section class="panel error-card">
+        <span class="error-code">404</span>
+        <h1>Page not found</h1>
+        <p class="muted">
+            The page you're looking for doesn't exist or may have been moved.
+        </p>
+        <div class="error-actions">
+            {% if user.is_authenticated %}
+                <a href="{% url 'home' %}" class="btn btn-primary">Back to home</a>
+                <a href="{% url 'profile' %}" class="btn btn-ghost">View profile</a>
+            {% else %}
+                <a href="{% url 'login' %}" class="btn btn-primary">Sign in</a>
+            {% endif %}
+        </div>
+    </section>
+</main>
+{% endblock %}

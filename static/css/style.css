@@ -631,3 +631,40 @@ a.user-pill:hover {
     flex-direction: column;
     gap: 0.2rem;
 }
+
+/* Error pages (404 / 403) */
+.error-card {
+    max-width: 480px;
+    margin: 3rem auto;
+    padding: 2.25rem 2rem;
+    text-align: center;
+}
+
+.error-code {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    margin-bottom: 1rem;
+}
+
+.error-card h1 {
+    margin: 0 0 0.5rem;
+    font-size: 1.4rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+}
+
+.error-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    margin-top: 1.5rem;
+}

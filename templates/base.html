@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
     <script src="{% static 'js/theme.js' %}" defer></script>
+    {% block scripts %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
     {% block header %}
@@ -26,9 +27,10 @@
                 <span>cellar</span>
             </a>
             <nav class="topbar-actions">
-                {% if user.is_staff %}
-                    <a href="{% url 'admin:index' %}" class="nav-link">Admin</a>
-                {% endif %}
+                {% if user.is_authenticated %}
+                    {% if user.is_staff %}
+                        <a href="{% url 'admin:index' %}" class="nav-link">Admin</a>
+                    {% endif %}
                     <a href="{% url 'profile' %}" class="user-pill" title="View profile">
                         <span class="avatar avatar-xs" aria-hidden="true">
                             {% if user.profile.avatar %}
@@ -39,11 +41,15 @@
                         </span>
                         <span>{{ user.username }}</span>
                     </a>
-                {% include "partials/theme_toggle.html" %}
-                <form action="{% url 'logout' %}" method="post" class="inline-form">
-                    {% csrf_token %}
-                    <button type="submit" class="btn btn-ghost">Log out</button>
-                </form>
+                    {% include "partials/theme_toggle.html" %}
+                    <form action="{% url 'logout' %}" method="post" class="inline-form">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-ghost">Log out</button>
+                    </form>
+                {% else %}
+                    {% include "partials/theme_toggle.html" %}
+                    <a href="{% url 'login' %}" class="btn btn-ghost">Sign in</a>
+                {% endif %}
             </nav>
         </div>
     </header>
