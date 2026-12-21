@@ -41,7 +41,7 @@
 
                         <a
                             href="{% url 'profile' %}"
-                            class="user-pill{% if url_name == 'profile' or url_name == 'profile_edit' or url_name == 'password_change' or url_name == 'user_profile' and is_own_profile %} is-active{% endif %}"
+                            class="user-pill{% if url_name == 'profile' or url_name == 'profile_edit' or url_name == 'user_profile' and is_own_profile %} is-active{% endif %}"
                             title="View profile"
                             {% if url_name == 'profile' %}aria-current="page"{% endif %}
                         >
