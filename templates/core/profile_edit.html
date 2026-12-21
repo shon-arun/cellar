@@ -28,7 +28,12 @@
 
             <div class="avatar-upload-row" data-avatar-upload>
                 <div class="avatar-preview-wrap">
-                    <div class="avatar avatar-lg" data-avatar-preview {% if not profile.avatar %}aria-hidden="true"{% endif %}>
+                    <div
+                        class="avatar avatar-lg"
+                        data-avatar-preview
+                        data-fallback-initial="{{ user.first_name|default:user.username|slice:':1'|upper }}"
+                        {% if not profile.avatar %}aria-hidden="true"{% endif %}
+                    >
                         {% if profile.avatar %}
                             <img src="{{ profile.avatar.url }}" alt="Current profile picture">
                         {% else %}
@@ -37,17 +42,22 @@
                     </div>
 
                     {% if profile.avatar %}
+                        {{ avatar_form.remove_avatar }}
                         <button
-                            type="submit"
-                            form="remove-avatar-form"
+                            type="button"
                             class="avatar-remove-btn"
+                            data-avatar-remove
                             aria-label="Remove profile picture"
                             title="Remove profile picture"
                         >
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <svg class="icon-trash" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <path d="M3 6h18"/>
                                 <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/>
                                 <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                            </svg>
+                            <svg class="icon-undo" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M3 7v6h6"/>
+                                <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>
                             </svg>
                         </button>
                     {% endif %}
@@ -57,6 +67,7 @@
                     <label for="{{ avatar_form.avatar.id_for_label }}" class="upload-label">Profile picture</label>
                     {{ avatar_form.avatar }}
                     <span class="field-hint">JPG, PNG, or WebP. Max {{ avatar_form.max_size_mb }} MB.</span>
+                    <span class="avatar-status" data-avatar-status hidden></span>
                     {% if avatar_form.avatar.errors %}
                         <span class="field-error">{{ avatar_form.avatar.errors.0 }}</span>
                     {% endif %}
@@ -93,12 +104,6 @@
                 <a href="{% url 'profile' %}" class="btn btn-ghost">Cancel</a>
             </div>
         </form>
-
-        {% if profile.avatar %}
-            <form id="remove-avatar-form" action="{% url 'profile_avatar_remove' %}" method="post" hidden>
-                {% csrf_token %}
-            </form>
-        {% endif %}
     </section>
 </main>
 {% endblock %}

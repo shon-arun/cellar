@@ -17,6 +17,10 @@ class UserUpdateForm(forms.ModelForm):
 
 class ProfileAvatarForm(forms.ModelForm):
     max_size_mb = MAX_AVATAR_SIZE_MB
+    remove_avatar = forms.BooleanField(
+        required=False,
+        widget=forms.HiddenInput(),
+    )
 
     class Meta:
         model = Profile

@@ -629,6 +629,37 @@ a.user-pill.is-active {
     box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--danger-border);
 }
 
+.avatar-remove-btn .icon-undo {
+    display: none;
+}
+
+.avatar-remove-btn.is-undo .icon-trash {
+    display: none;
+}
+
+.avatar-remove-btn.is-undo .icon-undo {
+    display: block;
+}
+
+.avatar-remove-btn.is-undo {
+    color: var(--text);
+    background: var(--surface-subtle);
+    border-color: var(--text-muted);
+}
+
+.avatar-remove-btn.is-undo:hover,
+.avatar-remove-btn.is-undo:focus-visible {
+    color: var(--accent-fg);
+    background: var(--accent);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus-ring);
+}
+
+.avatar-status {
+    font-size: 0.8rem;
+    color: var(--danger-text);
+}
+
 /* Password validator help list */
 .help-text {
     font-size: 0.8rem;
