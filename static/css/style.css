@@ -362,7 +362,7 @@ a.user-pill:hover {
 }
 
 .profile-card {
-    max-width: 640px;
+    max-width: 740px;
 }
 
 .profile-hero {
@@ -414,7 +414,10 @@ a.user-pill:hover {
     letter-spacing: -0.02em;
 }
 
-.profile-edit-btn {
+.profile-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
     flex-shrink: 0;
 }
 
@@ -499,8 +502,12 @@ a.user-pill:hover {
         flex-wrap: wrap;
     }
 
-    .profile-edit-btn {
+    .profile-actions {
         width: 100%;
+    }
+
+    .profile-actions .btn {
+        flex: 1;
     }
 }
 
@@ -585,4 +592,19 @@ a.user-pill:hover {
 .checkbox-field input[type="checkbox"] {
     accent-color: var(--accent);
     cursor: pointer;
+}
+
+/* Password validator help list */
+.help-text {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    margin-top: 0.2rem;
+}
+
+.help-text ul {
+    margin: 0;
+    padding-left: 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
 }

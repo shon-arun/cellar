@@ -22,11 +22,18 @@ from django.templatetags.static import static as static_url
 from django.urls import include, path
 from django.views.generic.base import RedirectView
 
+from core import views as core_views
+
 urlpatterns = [
     path('favicon.ico', RedirectView.as_view(url=static_url('img/favicon.svg'), permanent=False)),
     path('admin/', admin.site.urls),
     path('accounts/login/', auth_views.LoginView.as_view(), name='login'),
     path('accounts/logout/', auth_views.LogoutView.as_view(), name='logout'),
+    path(
+        'accounts/password_change/',
+        core_views.CellarPasswordChangeView.as_view(),
+        name='password_change',
+    ),
     path('', include('core.urls')),
 ]
 
