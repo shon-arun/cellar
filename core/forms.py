@@ -6,7 +6,7 @@ from .models import Profile
 
 User = get_user_model()
 
-MAX_AVATAR_SIZE = 2 * 1024 * 1024  # 2 MB
+MAX_AVATAR_SIZE = 5 * 1024 * 1024  # 5 MB
 
 
 class UserUpdateForm(forms.ModelForm):
