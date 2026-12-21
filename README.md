@@ -10,7 +10,7 @@ A local-only Django web application with admin-managed user access.
 - [x] Initialize repo (`README.md`, `.gitignore`)
 - [x] Clone locally and create virtual environment
 - [x] Install Django and freeze `requirements.txt`
-- [ ] Scaffold Django project and main app
+- [x] Scaffold Django project and main app
 
 ### Auth & Access Control
 - [ ] Run initial migrations and create superuser
