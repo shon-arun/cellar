@@ -1,6 +1,11 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}Edit profile — cellar{% endblock %}
+
+{% block scripts %}
+    <script src="{% static 'js/avatar_preview.js' %}" defer></script>
+{% endblock %}
 
 {% block content %}
 <main class="container">
@@ -21,9 +26,9 @@
         <form method="post" enctype="multipart/form-data" class="stack-form">
             {% csrf_token %}
 
-            <div class="avatar-upload-row">
+            <div class="avatar-upload-row" data-avatar-upload>
                 <div class="avatar-preview-wrap">
-                    <div class="avatar avatar-lg" {% if not profile.avatar %}aria-hidden="true"{% endif %}>
+                    <div class="avatar avatar-lg" data-avatar-preview {% if not profile.avatar %}aria-hidden="true"{% endif %}>
                         {% if profile.avatar %}
                             <img src="{{ profile.avatar.url }}" alt="Current profile picture">
                         {% else %}
