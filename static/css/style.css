@@ -129,6 +129,12 @@ a {
     background: var(--surface-subtle);
 }
 
+.nav-link.is-active {
+    color: var(--text);
+    background: var(--surface-subtle);
+    font-weight: 500;
+}
+
 .user-pill {
     display: inline-flex;
     align-items: center;
@@ -336,12 +342,18 @@ body.auth-page {
 
 /* Clickable username pill */
 a.user-pill {
-    transition: color 0.15s ease, border-color 0.15s ease;
+    transition: color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 a.user-pill:hover {
     color: var(--text);
     border-color: var(--text-muted);
+}
+
+a.user-pill.is-active {
+    color: var(--text);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--focus-ring);
 }
 
 /* Success alerts & field validation */

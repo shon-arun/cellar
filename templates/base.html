@@ -28,20 +28,34 @@
             </a>
             <nav class="topbar-actions">
                 {% if user.is_authenticated %}
-                    <a href="{% url 'user_list' %}" class="nav-link">Users</a>
-                    {% if user.is_staff %}
-                        <a href="{% url 'admin:index' %}" class="nav-link">Admin</a>
-                    {% endif %}
-                    <a href="{% url 'profile' %}" class="user-pill" title="View profile">
-                        <span class="avatar avatar-xs" aria-hidden="true">
-                            {% if user.profile.avatar %}
-                                <img src="{{ user.profile.avatar.url }}" alt="">
-                            {% else %}
-                                {{ user.first_name|default:user.username|slice:":1"|upper }}
-                            {% endif %}
-                        </span>
-                        <span>{{ user.username }}</span>
-                    </a>
+                    {% with url_name=request.resolver_match.url_name %}
+                        <a
+                            href="{% url 'user_list' %}"
+                            class="nav-link{% if url_name == 'user_list' or url_name == 'user_profile' and not is_own_profile %} is-active{% endif %}"
+                            {% if url_name == 'user_list' %}aria-current="page"{% endif %}
+                        >Users</a>
+
+                        {% if user.is_staff %}
+                            <a href="{% url 'admin:index' %}" class="nav-link">Admin</a>
+                        {% endif %}
+
+                        <a
+                            href="{% url 'profile' %}"
+                            class="user-pill{% if url_name == 'profile' or url_name == 'profile_edit' or url_name == 'password_change' or url_name == 'user_profile' and is_own_profile %} is-active{% endif %}"
+                            title="View profile"
+                            {% if url_name == 'profile' %}aria-current="page"{% endif %}
+                        >
+                            <span class="avatar avatar-xs" aria-hidden="true">
+                                {% if user.profile.avatar %}
+                                    <img src="{{ user.profile.avatar.url }}" alt="">
+                                {% else %}
+                                    {{ user.first_name|default:user.username|slice:":1"|upper }}
+                                {% endif %}
+                            </span>
+                            <span>{{ user.username }}</span>
+                        </a>
+                    {% endwith %}
+
                     {% include "partials/theme_toggle.html" %}
                     <form action="{% url 'logout' %}" method="post" class="inline-form">
                         {% csrf_token %}
