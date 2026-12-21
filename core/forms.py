@@ -6,7 +6,8 @@ from .models import Profile
 
 User = get_user_model()
 
-MAX_AVATAR_SIZE = 5 * 1024 * 1024  # 5 MB
+MAX_AVATAR_SIZE_MB = 10
+MAX_AVATAR_SIZE = MAX_AVATAR_SIZE_MB * 1024 * 1024
 
 
 class UserUpdateForm(forms.ModelForm):
@@ -15,6 +16,8 @@ class UserUpdateForm(forms.ModelForm):
         fields = ['first_name', 'last_name', 'email']
 
 class ProfileAvatarForm(forms.ModelForm):
+    max_size_mb = MAX_AVATAR_SIZE_MB
+
     class Meta:
         model = Profile
         fields = ['avatar']
@@ -25,5 +28,7 @@ class ProfileAvatarForm(forms.ModelForm):
     def clean_avatar(self):
         avatar = self.cleaned_data.get('avatar')
         if isinstance(avatar, UploadedFile) and avatar.size > MAX_AVATAR_SIZE:
-            raise forms.ValidationError('Image file must be 5 MB or smaller.')
+            raise forms.ValidationError(
+                f'Image file must be {self.max_size_mb} MB or smaller.'
+            )
         return avatar

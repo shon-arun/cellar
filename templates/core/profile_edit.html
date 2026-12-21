@@ -51,7 +51,7 @@
                 <div class="avatar-upload-controls">
                     <label for="{{ avatar_form.avatar.id_for_label }}" class="upload-label">Profile picture</label>
                     {{ avatar_form.avatar }}
-                    <span class="field-hint">JPG, PNG, or WebP. Max 2 MB.</span>
+                    <span class="field-hint">JPG, PNG, or WebP. Max {{ avatar_form.max_size_mb }} MB.</span>
                     {% if avatar_form.avatar.errors %}
                         <span class="field-error">{{ avatar_form.avatar.errors.0 }}</span>
                     {% endif %}
