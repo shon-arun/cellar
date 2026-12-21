@@ -1,4 +1,5 @@
 :root {
+    color-scheme: light;
     --bg: #f6f7f8;
     --surface: #ffffff;
     --surface-subtle: #f1f3f5;
@@ -19,23 +20,22 @@
     --font-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-    :root {
-        --bg: #0e1013;
-        --surface: #16191e;
-        --surface-subtle: #1e2229;
-        --border: #2a2f38;
-        --text: #eef0f3;
-        --text-muted: #8b949e;
-        --accent: #f4f4f5;
-        --accent-hover: #dcdce0;
-        --accent-fg: #0e1013;
-        --focus-ring: rgba(244, 244, 245, 0.18);
-        --danger-bg: rgba(220, 38, 38, 0.12);
-        --danger-border: rgba(248, 113, 113, 0.35);
-        --danger-text: #fca5a5;
-        --shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
-    }
+:root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0e1013;
+    --surface: #16191e;
+    --surface-subtle: #1e2229;
+    --border: #2a2f38;
+    --text: #eef0f3;
+    --text-muted: #8b949e;
+    --accent: #f4f4f5;
+    --accent-hover: #dcdce0;
+    --accent-fg: #0e1013;
+    --focus-ring: rgba(244, 244, 245, 0.18);
+    --danger-bg: rgba(220, 38, 38, 0.12);
+    --danger-border: rgba(248, 113, 113, 0.35);
+    --danger-text: #fca5a5;
+    --shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
 }
 
 *, *::before, *::after {
@@ -261,4 +261,43 @@ body.auth-page {
     border-radius: var(--radius-sm);
     padding: 0.65rem 0.8rem;
     margin-bottom: 1rem;
+}
+
+/* Theme toggle button (Why am I doing this?) */
+.theme-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    color: var(--text-muted);
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: color 0.15s ease, background 0.15s ease;
+}
+
+.theme-toggle:hover {
+    color: var(--text);
+    background: var(--surface-subtle);
+}
+
+.theme-toggle .icon-sun {
+    display: none;
+}
+
+:root[data-theme="dark"] .theme-toggle .icon-sun {
+    display: block;
+}
+
+:root[data-theme="dark"] .theme-toggle .icon-moon {
+    display: none;
+}
+
+.auth-theme-toggle {
+    position: fixed;
+    top: 1rem;
+    right: 1rem;
 }

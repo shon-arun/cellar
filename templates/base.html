@@ -5,7 +5,15 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}cellar{% endblock %}</title>
+    <script>
+        (function () {
+            const saved = localStorage.getItem('cellar-theme');
+            const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+            document.documentElement.dataset.theme = saved || (prefersDark ? 'dark' : 'light');
+        })();
+    </script>
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
+    <script src="{% static 'js/theme.js' %}" defer></script>
 </head>
 <body class="{% block body_class %}{% endblock %}">
     {% block header %}
@@ -17,6 +25,7 @@
                     <a href="{% url 'admin:index' %}" class="nav-link">Admin</a>
                 {% endif %}
                 <span class="user-pill">{{ user.username }}</span>
+                {% include "partials/theme_toggle.html" %}
                 <form action="{% url 'logout' %}" method="post" class="inline-form">
                     {% csrf_token %}
                     <button type="submit" class="btn btn-ghost">Log out</button>
