@@ -6,14 +6,10 @@
 </head>
 <body>
     <h1>cellar</h1>
-    {% if user.is_authenticated %}
-        <p>Signed in as <strong>{{ user.username }}</strong>.</p>
-        <form action="{% url 'logout' %}" method="post">
-            {% csrf_token %}
-            <button type="submit">Log out</button>
-        </form>
-    {% else %}
-        <p>Not signed in. <a href="{% url 'login' %}">Log in</a></p>
-    {% endif %}
+    <p>Signed in as <strong>{{ user.username }}</strong>.</p>
+    <form action="{% url 'logout' %}" method="post">
+        {% csrf_token %}
+        <button type="submit">Log out</button>
+    </form>
 </body>
 </html>
