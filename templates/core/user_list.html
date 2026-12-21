@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+
+{% block title %}Users — cellar{% endblock %}
+
+{% block content %}
+<main class="container">
+    <div class="page-header directory-header">
+        <div>
+            <h1>Users</h1>
+            <p class="muted">
+                {% if query %}
+                    {{ members|length }} result{{ members|length|pluralize }} for "{{ query }}"
+                {% else %}
+                    {{ members|length }} active member{{ members|length|pluralize }}
+                {% endif %}
+            </p>
+        </div>
+
+        <form method="get" class="search-bar" role="search">
+            <input
+                type="search"
+                name="q"
+                value="{{ query }}"
+                placeholder="Search by name or username..."
+                aria-label="Search users"
+                class="search-input"
+            >
+            <button type="submit" class="btn btn-ghost">Search</button>
+            {% if query %}
+                <a href="{% url 'user_list' %}" class="btn btn-ghost">Clear</a>
+            {% endif %}
+        </form>
+    </div>
+
+    {% if members %}
+        <div class="user-grid">
+            {% for member in members %}
+                <a
+                    href="{% if member == user %}{% url 'profile' %}{% else %}{% url 'user_profile' member.username %}{% endif %}"
+                    class="panel user-card"
+                >
+                    <div class="avatar avatar-md" aria-hidden="true">
+                        {% if member.profile.avatar %}
+                            <img src="{{ member.profile.avatar.url }}" alt="">
+                        {% else %}
+                            {{ member.first_name|default:member.username|slice:":1"|upper }}
+                        {% endif %}
+                    </div>
+
+                    <div class="user-card-body">
+                        <div class="user-card-top">
+                            <span class="user-card-name">
+                                {{ member.get_full_name|default:member.username }}
+                            </span>
+                            {% if member == user %}
+                                <span class="role-badge">You</span>
+                            {% elif member.is_superuser %}
+                                <span class="role-badge">Superuser</span>
+                            {% elif member.is_staff %}
+                                <span class="role-badge">Staff</span>
+                            {% endif %}
+                        </div>
+                        <span class="muted mono user-card-handle">@{{ member.username }}</span>
+                        <span class="muted user-card-meta">Joined {{ member.date_joined|date:"M j, Y" }}</span>
+                    </div>
+                </a>
+            {% endfor %}
+        </div>
+    {% else %}
+        <section class="panel empty-state">
+            <p class="muted">No users matched "{{ query }}".</p>
+            <a href="{% url 'user_list' %}" class="btn btn-ghost">Show all users</a>
+        </section>
+    {% endif %}
+</main>
+{% endblock %}

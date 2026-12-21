@@ -28,6 +28,7 @@
             </a>
             <nav class="topbar-actions">
                 {% if user.is_authenticated %}
+                    <a href="{% url 'user_list' %}" class="nav-link">Users</a>
                     {% if user.is_staff %}
                         <a href="{% url 'admin:index' %}" class="nav-link">Admin</a>
                     {% endif %}

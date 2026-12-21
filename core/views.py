@@ -10,12 +10,36 @@ from django.views.decorators.http import require_POST
 from .forms import ProfileAvatarForm, UserUpdateForm
 from .models import Profile
 
+from django.db.models import Q
+
 User = get_user_model()
 
 # Create your views here.
 @login_required
 def home(request):
     return render(request, 'core/home.html')
+
+@login_required
+def user_list(request):
+    query = request.GET.get('q', '').strip()
+    members = (
+        User.objects.filter(is_active=True)
+        .select_related('profile')
+        .order_by('username')
+    )
+
+    if query:
+        members = members.filter(
+            Q(username__icontains=query)
+            | Q(first_name__icontains=query)
+            | Q(last_name__icontains=query)
+        )
+
+    context = {
+        'members': members,
+        'query': query,
+    }
+    return render(request, 'core/user_list.html', context)
 
 @login_required
 def user_profile(request, username=None):
