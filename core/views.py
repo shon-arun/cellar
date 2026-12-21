@@ -5,6 +5,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.contrib.auth.views import PasswordChangeView
 from django.contrib.messages.views import SuccessMessageMixin
 from django.urls import reverse_lazy
+from django.views.decorators.http import require_POST
 
 from .forms import ProfileAvatarForm, UserUpdateForm
 from .models import Profile
@@ -49,8 +50,6 @@ def profile_edit(request):
                 avatar_form.save()
                 if old_avatar_name and old_avatar_name != profile.avatar.name:
                     profile.avatar.storage.delete(old_avatar_name)
-            elif avatar_form.cleaned_data.get('remove_avatar') and old_avatar_name:
-                profile.avatar.delete(save=True)
 
             messages.success(request, 'Profile updated.')
             return redirect('profile')
@@ -64,6 +63,16 @@ def profile_edit(request):
         'profile': profile,
     }
     return render(request, 'core/profile_edit.html', context)
+
+
+@login_required
+@require_POST
+def profile_avatar_remove(request):
+    profile, _ = Profile.objects.get_or_create(user=request.user)
+    if profile.avatar:
+        profile.avatar.delete(save=True)
+        messages.success(request, 'Profile picture removed.')
+    return redirect('profile_edit')
 
 class CellarPasswordChangeView(SuccessMessageMixin, PasswordChangeView):
     template_name = 'registration/password_change_form.html'

@@ -578,20 +578,43 @@ a.user-pill:hover {
     color: var(--text-muted);
 }
 
-.checkbox-field {
+.avatar-preview-wrap {
+    position: relative;
     display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    font-size: 0.825rem;
-    color: var(--text-muted);
-    cursor: pointer;
-    width: fit-content;
-    margin-top: 0.15rem;
+    flex-shrink: 0;
 }
 
-.checkbox-field input[type="checkbox"] {
-    accent-color: var(--accent);
+.avatar-remove-btn {
+    position: absolute;
+    right: -3px;
+    bottom: -3px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    color: var(--text-muted);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    box-shadow: 0 0 0 2px var(--surface);
     cursor: pointer;
+    transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.avatar-remove-btn:hover {
+    color: var(--danger-text);
+    background: var(--danger-bg);
+    border-color: var(--danger-border);
+}
+
+.avatar-remove-btn:focus-visible {
+    outline: none;
+    color: var(--danger-text);
+    background: var(--danger-bg);
+    border-color: var(--danger-border);
+    box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--danger-border);
 }
 
 /* Password validator help list */

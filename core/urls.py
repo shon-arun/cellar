@@ -5,5 +5,6 @@ urlpatterns = [
     path('', views.home, name='home'),
     path('profile/', views.user_profile, name='profile'),
     path('profile/edit/', views.profile_edit, name='profile_edit'),
+    path('profile/avatar/remove/', views.profile_avatar_remove, name='profile_avatar_remove'),
     path('user/<str:username>/', views.user_profile, name='user_profile'),
 ]

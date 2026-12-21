@@ -15,8 +15,6 @@ class UserUpdateForm(forms.ModelForm):
         fields = ['first_name', 'last_name', 'email']
 
 class ProfileAvatarForm(forms.ModelForm):
-    remove_avatar = forms.BooleanField(required=False, label='Remove current photo')
-
     class Meta:
         model = Profile
         fields = ['avatar']
