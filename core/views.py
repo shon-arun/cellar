@@ -18,8 +18,12 @@ def my_profile(request):
 
 
 @login_required
-def user_profile(request, username):
-    profile_user = get_object_or_404(User, username=username)
+def user_profile(request, username=None):
+    if username is None:
+        profile_user = request.user
+    else:
+        profile_user = get_object_or_404(User, username=username)
+
     context = {
         'profile_user': profile_user,
         'is_own_profile': profile_user == request.user,
@@ -34,7 +38,7 @@ def profile_edit(request):
         if form.is_valid():
             form.save()
             messages.success(request, 'Profile updated.')
-            return redirect('user_profile', username=request.user.username)
+            return redirect('profile')
     else:
         form = ProfileForm(instance=request.user)
 

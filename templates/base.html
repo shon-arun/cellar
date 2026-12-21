@@ -24,7 +24,7 @@
                 {% if user.is_staff %}
                     <a href="{% url 'admin:index' %}" class="nav-link">Admin</a>
                 {% endif %}
-                <a href="{% url 'user_profile' user.username %}" class="user-pill" title="View profile">{{ user.username }}</a>
+                <a href="{% url 'profile' %}" class="user-pill" title="View profile">{{ user.username }}</a>
                 {% include "partials/theme_toggle.html" %}
                 <form action="{% url 'logout' %}" method="post" class="inline-form">
                     {% csrf_token %}
