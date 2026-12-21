@@ -330,17 +330,70 @@ a.user-pill:hover {
     color: var(--danger-text);
 }
 
-/* Profile layout */
-.profile-grid {
-    display: grid;
-    grid-template-columns: 1.4fr 1fr;
-    gap: 1.25rem;
-    align-items: start;
+/* Profile & edit layouts */
+.panel-narrow {
+    max-width: 560px;
 }
 
-.panel-subtitle {
-    font-size: 0.875rem;
-    margin-bottom: 1.25rem;
+.profile-card {
+    max-width: 640px;
+}
+
+.profile-hero {
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+    padding-bottom: 1.5rem;
+    border-bottom: 1px solid var(--border);
+}
+
+.avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border-radius: 999px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-weight: 600;
+    overflow: hidden;
+    user-select: none;
+}
+
+.avatar-lg {
+    width: 64px;
+    height: 64px;
+    font-size: 1.5rem;
+}
+
+.profile-identity {
+    flex: 1;
+    min-width: 0;
+}
+
+.profile-name-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin-bottom: 0.15rem;
+}
+
+.profile-name-row h1 {
+    margin: 0;
+    font-size: 1.35rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+}
+
+.profile-edit-btn {
+    flex-shrink: 0;
+}
+
+.profile-meta {
+    margin-top: 1.25rem;
 }
 
 .stack-form {
@@ -356,6 +409,9 @@ a.user-pill:hover {
 }
 
 .form-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
     padding-top: 0.25rem;
 }
 
@@ -409,8 +465,15 @@ a.user-pill:hover {
 }
 
 @media (max-width: 700px) {
-    .profile-grid,
     .form-row {
         grid-template-columns: 1fr;
+    }
+
+    .profile-hero {
+        flex-wrap: wrap;
+    }
+
+    .profile-edit-btn {
+        width: 100%;
     }
 }

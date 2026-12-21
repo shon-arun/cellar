@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+
+{% block title %}{{ profile_user.username }} — cellar{% endblock %}
+
+{% block content %}
+<main class="container">
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags }}" role="status">
+                {{ message }}
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <section class="panel profile-card">
+        <div class="profile-hero">
+            <div class="avatar avatar-lg" aria-hidden="true">
+                {{ profile_user.first_name|default:profile_user.username|slice:":1"|upper }}
+            </div>
+
+            <div class="profile-identity">
+                <div class="profile-name-row">
+                    <h1>{{ profile_user.get_full_name|default:profile_user.username }}</h1>
+                    {% if profile_user.is_superuser %}
+                        <span class="role-badge">Superuser</span>
+                    {% elif profile_user.is_staff %}
+                        <span class="role-badge">Staff</span>
+                    {% else %}
+                        <span class="role-badge">Standard user</span>
+                    {% endif %}
+                </div>
+                <p class="muted mono">@{{ profile_user.username }}</p>
+            </div>
+
+            {% if is_own_profile %}
+                <a href="{% url 'profile_edit' %}" class="btn btn-ghost profile-edit-btn">Edit profile</a>
+            {% endif %}
+        </div>
+
+        <dl class="meta-list profile-meta">
+            <div class="meta-row">
+                <dt>Member since</dt>
+                <dd>{{ profile_user.date_joined|date:"M j, Y" }}</dd>
+            </div>
+
+            {% if is_own_profile %}
+                <div class="meta-row">
+                    <dt>Email</dt>
+                    <dd>
+                        {% if profile_user.email %}
+                            {{ profile_user.email }}
+                        {% else %}
+                            <span class="muted">Not set</span>
+                        {% endif %}
+                    </dd>
+                </div>
+                <div class="meta-row">
+                    <dt>Last login</dt>
+                    <dd>{{ profile_user.last_login|date:"M j, Y, g:i A" }}</dd>
+                </div>
+            {% endif %}
+        </dl>
+    </section>
+</main>
+{% endblock %}
