@@ -18,6 +18,9 @@
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.04);
     --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     --font-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+    --success-bg: #f0fdf4;
+    --success-border: #bbf7d0;
+    --success-text: #15803d;
 }
 
 :root[data-theme="dark"] {
@@ -36,6 +39,9 @@
     --danger-border: rgba(248, 113, 113, 0.35);
     --danger-text: #fca5a5;
     --shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+    --success-bg: rgba(34, 197, 94, 0.12);
+    --success-border: rgba(74, 222, 128, 0.35);
+    --success-text: #86efac;
 }
 
 *, *::before, *::after {
@@ -300,4 +306,111 @@ body.auth-page {
     position: fixed;
     top: 1rem;
     right: 1rem;
+}
+
+/* Clickable username pill */
+a.user-pill {
+    transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+a.user-pill:hover {
+    color: var(--text);
+    border-color: var(--text-muted);
+}
+
+/* Success alerts & field validation */
+.alert-success {
+    color: var(--success-text);
+    background: var(--success-bg);
+    border-color: var(--success-border);
+}
+
+.field-error {
+    font-size: 0.8rem;
+    color: var(--danger-text);
+}
+
+/* Profile layout */
+.profile-grid {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    gap: 1.25rem;
+    align-items: start;
+}
+
+.panel-subtitle {
+    font-size: 0.875rem;
+    margin-bottom: 1.25rem;
+}
+
+.stack-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.form-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.85rem;
+}
+
+.form-actions {
+    padding-top: 0.25rem;
+}
+
+.meta-list {
+    margin: 1rem 0 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.meta-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.7rem 0;
+    border-top: 1px solid var(--border);
+    font-size: 0.875rem;
+}
+
+.meta-row:first-child {
+    border-top: none;
+    padding-top: 0;
+}
+
+.meta-row:last-child {
+    padding-bottom: 0;
+}
+
+.meta-row dt {
+    color: var(--text-muted);
+}
+
+.meta-row dd {
+    margin: 0;
+    font-weight: 500;
+    text-align: right;
+}
+
+.mono {
+    font-family: var(--font-mono);
+    font-size: 0.825rem;
+}
+
+.role-badge {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+}
+
+@media (max-width: 700px) {
+    .profile-grid,
+    .form-row {
+        grid-template-columns: 1fr;
+    }
 }
