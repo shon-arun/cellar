@@ -1,0 +1,31 @@
+{% if page_obj.paginator.num_pages > 1 %}
+<nav class="pagination" aria-label="Pagination">
+    {% if page_obj.has_previous %}
+        <a href="{% querystring page=page_obj.previous_page_number %}" class="page-link" aria-label="Previous page">
+            &larr; Prev
+        </a>
+    {% else %}
+        <span class="page-link page-link-disabled" aria-disabled="true">&larr; Prev</span>
+    {% endif %}
+
+    <div class="page-numbers">
+        {% for num in page_range %}
+            {% if num == page_obj.paginator.ELLIPSIS %}
+                <span class="page-ellipsis" aria-hidden="true">{{ num }}</span>
+            {% elif num == page_obj.number %}
+                <span class="page-link page-link-current" aria-current="page">{{ num }}</span>
+            {% else %}
+                <a href="{% querystring page=num %}" class="page-link">{{ num }}</a>
+            {% endif %}
+        {% endfor %}
+    </div>
+
+    {% if page_obj.has_next %}
+        <a href="{% querystring page=page_obj.next_page_number %}" class="page-link" aria-label="Next page">
+            Next &rarr;
+        </a>
+    {% else %}
+        <span class="page-link page-link-disabled" aria-disabled="true">Next &rarr;</span>
+    {% endif %}
+</nav>
+{% endif %}

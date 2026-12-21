@@ -9,9 +9,12 @@
             <h1>Users</h1>
             <p class="muted">
                 {% if query %}
-                    {{ members|length }} result{{ members|length|pluralize }} for "{{ query }}"
+                    {{ page_obj.paginator.count }} result{{ page_obj.paginator.count|pluralize }} for "{{ query }}"
                 {% else %}
-                    {{ members|length }} active member{{ members|length|pluralize }}
+                    {{ page_obj.paginator.count }} active member{{ page_obj.paginator.count|pluralize }}
+                {% endif %}
+                {% if page_obj.paginator.num_pages > 1 %}
+                    &middot; Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
                 {% endif %}
             </p>
         </div>
@@ -32,9 +35,9 @@
         </form>
     </div>
 
-    {% if members %}
+    {% if page_obj %}
         <div class="user-grid">
-            {% for member in members %}
+            {% for member in page_obj %}
                 <a
                     href="{% if member == user %}{% url 'profile' %}{% else %}{% url 'user_profile' member.username %}{% endif %}"
                     class="panel user-card"
@@ -66,6 +69,8 @@
                 </a>
             {% endfor %}
         </div>
+
+        {% include "partials/pagination.html" %}
     {% else %}
         <section class="panel empty-state">
             <p class="muted">No users matched "{{ query }}".</p>

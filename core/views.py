@@ -11,6 +11,7 @@ from .forms import ProfileAvatarForm, UserUpdateForm
 from .models import Profile
 
 from django.db.models import Q
+from django.core.paginator import Paginator
 
 User = get_user_model()
 
@@ -18,6 +19,8 @@ User = get_user_model()
 @login_required
 def home(request):
     return render(request, 'core/home.html')
+
+USERS_PER_PAGE = 12
 
 @login_required
 def user_list(request):
@@ -35,8 +38,15 @@ def user_list(request):
             | Q(last_name__icontains=query)
         )
 
+    paginator = Paginator(members, USERS_PER_PAGE)
+    page_obj = paginator.get_page(request.GET.get('page'))
+    page_range = list(
+        paginator.get_elided_page_range(page_obj.number, on_each_side=1, on_ends=1)
+    )
+
     context = {
-        'members': members,
+        'page_obj': page_obj,
+        'page_range': page_range,
         'query': query,
     }
     return render(request, 'core/user_list.html', context)
