@@ -1,0 +1,31 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}cellar{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body class="{% block body_class %}{% endblock %}">
+    {% block header %}
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a href="{% url 'home' %}" class="brand-mark">cellar</a>
+            <nav class="topbar-actions">
+                {% if user.is_staff %}
+                    <a href="{% url 'admin:index' %}" class="nav-link">Admin</a>
+                {% endif %}
+                <span class="user-pill">{{ user.username }}</span>
+                <form action="{% url 'logout' %}" method="post" class="inline-form">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-ghost">Log out</button>
+                </form>
+            </nav>
+        </div>
+    </header>
+    {% endblock %}
+
+    {% block content %}{% endblock %}
+</body>
+</html>

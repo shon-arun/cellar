@@ -1,15 +1,19 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <title>cellar</title>
-</head>
-<body>
-    <h1>cellar</h1>
-    <p>Signed in as <strong>{{ user.username }}</strong>.</p>
-    <form action="{% url 'logout' %}" method="post">
-        {% csrf_token %}
-        <button type="submit">Log out</button>
-    </form>
-</body>
-</html>
+{% extends "base.html" %}
+
+{% block title %}Home — cellar{% endblock %}
+
+{% block content %}
+<main class="container">
+    <div class="page-header">
+        <h1>Welcome back, {{ user.username }}</h1>
+        <p class="muted">Your local cellar workspace is ready.</p>
+    </div>
+
+    <section class="panel">
+        <h2 class="panel-title">Workspace</h2>
+        <p class="muted">
+            Authentication and access control are active. Once you decide what cellar stores or tracks, its main views will live here.
+        </p>
+    </section>
+</main>
+{% endblock %}
