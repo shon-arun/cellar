@@ -14,6 +14,6 @@ A local-only Django web application with admin-managed user access.
 
 ### Auth & Access Control
 - [x] Run initial migrations and create superuser
-- [ ] Wire up login and logout views (no public signup)
+- [x] Wire up login and logout views (no public signup)
 - [ ] Protect app routes with `@login_required`
 - [ ] Confirm standard users can access the app but not `/admin/`
