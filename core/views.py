@@ -3,7 +3,8 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 
-from .forms import ProfileForm
+from .forms import ProfileAvatarForm, UserUpdateForm
+from .models import Profile
 
 User = get_user_model()
 
@@ -13,16 +14,14 @@ def home(request):
     return render(request, 'core/home.html')
 
 @login_required
-def my_profile(request):
-    return redirect('user_profile', username=request.user.username)
-
-
-@login_required
 def user_profile(request, username=None):
     if username is None:
         profile_user = request.user
     else:
-        profile_user = get_object_or_404(User, username=username)
+        profile_user = get_object_or_404(
+            User.objects.select_related('profile'),
+            username=username,
+        )
 
     context = {
         'profile_user': profile_user,
@@ -33,13 +32,32 @@ def user_profile(request, username=None):
 
 @login_required
 def profile_edit(request):
+    profile, _ = Profile.objects.get_or_create(user=request.user)
+
     if request.method == 'POST':
-        form = ProfileForm(request.POST, instance=request.user)
-        if form.is_valid():
-            form.save()
+        old_avatar_name = profile.avatar.name
+        user_form = UserUpdateForm(request.POST, instance=request.user)
+        avatar_form = ProfileAvatarForm(request.POST, request.FILES, instance=profile)
+
+        if user_form.is_valid() and avatar_form.is_valid():
+            user_form.save()
+
+            if 'avatar' in request.FILES:
+                avatar_form.save()
+                if old_avatar_name and old_avatar_name != profile.avatar.name:
+                    profile.avatar.storage.delete(old_avatar_name)
+            elif avatar_form.cleaned_data.get('remove_avatar') and old_avatar_name:
+                profile.avatar.delete(save=True)
+
             messages.success(request, 'Profile updated.')
             return redirect('profile')
     else:
-        form = ProfileForm(instance=request.user)
+        user_form = UserUpdateForm(instance=request.user)
+        avatar_form = ProfileAvatarForm(instance=profile)
 
-    return render(request, 'core/profile_edit.html', {'form': form})
+    context = {
+        'user_form': user_form,
+        'avatar_form': avatar_form,
+        'profile': profile,
+    }
+    return render(request, 'core/profile_edit.html', context)

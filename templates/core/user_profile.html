@@ -14,8 +14,12 @@
 
     <section class="panel profile-card">
         <div class="profile-hero">
-            <div class="avatar avatar-lg" aria-hidden="true">
-                {{ profile_user.first_name|default:profile_user.username|slice:":1"|upper }}
+            <div class="avatar avatar-lg" {% if not profile_user.profile.avatar %}aria-hidden="true"{% endif %}>
+                {% if profile_user.profile.avatar %}
+                    <img src="{{ profile_user.profile.avatar.url }}" alt="{{ profile_user.username }}'s profile picture">
+                {% else %}
+                    {{ profile_user.first_name|default:profile_user.username|slice:":1"|upper }}
+                {% endif %}
             </div>
 
             <div class="profile-identity">

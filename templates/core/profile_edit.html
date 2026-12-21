@@ -6,34 +6,60 @@
 <main class="container">
     <div class="page-header">
         <h1>Edit profile</h1>
-        <p class="muted">Update your personal details. Your username is managed by an administrator.</p>
+        <p class="muted">Update your photo and personal details. Your username is managed by an administrator.</p>
     </div>
 
     <section class="panel panel-narrow">
-        <form method="post" class="stack-form">
+        <form method="post" enctype="multipart/form-data" class="stack-form">
             {% csrf_token %}
+
+            <div class="avatar-upload-row">
+                <div class="avatar avatar-lg" {% if not profile.avatar %}aria-hidden="true"{% endif %}>
+                    {% if profile.avatar %}
+                        <img src="{{ profile.avatar.url }}" alt="Current profile picture">
+                    {% else %}
+                        {{ user.first_name|default:user.username|slice:":1"|upper }}
+                    {% endif %}
+                </div>
+
+                <div class="avatar-upload-controls">
+                    <label for="{{ avatar_form.avatar.id_for_label }}" class="upload-label">Profile picture</label>
+                    {{ avatar_form.avatar }}
+                    <span class="field-hint">JPG, PNG, or WebP. Max 2 MB.</span>
+                    {% if avatar_form.avatar.errors %}
+                        <span class="field-error">{{ avatar_form.avatar.errors.0 }}</span>
+                    {% endif %}
+                    {% if profile.avatar %}
+                        <label class="checkbox-field">
+                            {{ avatar_form.remove_avatar }}
+                            <span>Remove current photo</span>
+                        </label>
+                    {% endif %}
+                </div>
+            </div>
+
             <div class="form-row">
                 <div class="field">
-                    <label for="{{ form.first_name.id_for_label }}">First name</label>
-                    {{ form.first_name }}
-                    {% if form.first_name.errors %}
-                        <span class="field-error">{{ form.first_name.errors.0 }}</span>
+                    <label for="{{ user_form.first_name.id_for_label }}">First name</label>
+                    {{ user_form.first_name }}
+                    {% if user_form.first_name.errors %}
+                        <span class="field-error">{{ user_form.first_name.errors.0 }}</span>
                     {% endif %}
                 </div>
                 <div class="field">
-                    <label for="{{ form.last_name.id_for_label }}">Last name</label>
-                    {{ form.last_name }}
-                    {% if form.last_name.errors %}
-                        <span class="field-error">{{ form.last_name.errors.0 }}</span>
+                    <label for="{{ user_form.last_name.id_for_label }}">Last name</label>
+                    {{ user_form.last_name }}
+                    {% if user_form.last_name.errors %}
+                        <span class="field-error">{{ user_form.last_name.errors.0 }}</span>
                     {% endif %}
                 </div>
             </div>
 
             <div class="field">
-                <label for="{{ form.email.id_for_label }}">Email</label>
-                {{ form.email }}
-                {% if form.email.errors %}
-                    <span class="field-error">{{ form.email.errors.0 }}</span>
+                <label for="{{ user_form.email.id_for_label }}">Email</label>
+                {{ user_form.email }}
+                {% if user_form.email.errors %}
+                    <span class="field-error">{{ user_form.email.errors.0 }}</span>
                 {% endif %}
             </div>
 
