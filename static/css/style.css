@@ -69,10 +69,29 @@ a {
 }
 
 .brand-mark {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
     font-family: var(--font-mono);
     font-size: 1.05rem;
     font-weight: 700;
     letter-spacing: -0.02em;
+}
+
+.brand-logo {
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+}
+
+.brand-logo-bg {
+    fill: var(--accent);
+    transition: fill 0.15s ease;
+}
+
+.brand-logo-mark {
+    stroke: var(--accent-fg);
+    transition: stroke 0.15s ease;
 }
 
 /* Top navigation bar */
@@ -221,9 +240,13 @@ body.auth-page {
 }
 
 .auth-header .brand-mark {
-    display: inline-block;
     font-size: 1.25rem;
-    margin-bottom: 0.25rem;
+    margin-bottom: 0.35rem;
+}
+
+.auth-header .brand-logo {
+    width: 28px;
+    height: 28px;
 }
 
 .auth-form {
