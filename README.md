@@ -1,19 +1,10 @@
 # cellar
 
-A local-only Django web application with admin-managed user access.
+Self-hosted Django file vault with streaming AES-256-GCM encryption and admin-managed access.
 
 *All rights reserved.*
 
 ## Checklist
 
-### Setup & Scaffolding
-- [x] Initialize repo (`README.md`, `.gitignore`)
-- [x] Clone locally and create virtual environment
-- [x] Install Django and freeze `requirements.txt`
-- [x] Scaffold Django project and main app
-
-### Auth & Access Control
-- [x] Run initial migrations and create superuser
-- [x] Wire up login and logout views (no public signup)
-- [x] Protect app routes with `@login_required`
-- [x] Confirm standard users can access the app but not `/admin/`
+### NA
+- [x] NA
