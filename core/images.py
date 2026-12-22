@@ -3,12 +3,12 @@ from io import BytesIO
 from django.core.files.base import ContentFile
 from PIL import Image, ImageOps
 
-AVATAR_SIZE = (300, 300)
-AVATAR_QUALITY = 85
+AVATAR_SIZE = (512,512)
+AVATAR_QUALITY = 90
 
 
 def process_avatar(image_file):
-    """Fix EXIF rotation, center-crop to 300x300, strip metadata, and convert to WebP."""
+    """Fix EXIF rotation, center-crop to 512x512, strip metadata, and convert to WebP."""
     image_file.seek(0)
 
     with Image.open(image_file) as source:
