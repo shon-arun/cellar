@@ -40,6 +40,8 @@
                             <a href="{% url 'admin:index' %}" class="nav-link">Admin</a>
                         {% endif %}
 
+                        {% include "partials/theme_toggle.html" %}
+
                         <a
                             href="{% url 'profile' %}"
                             class="user-pill{% if url_name == 'profile' or url_name == 'profile_edit' or url_name == 'user_profile' and is_own_profile %} is-active{% endif %}"
@@ -56,8 +58,6 @@
                             <span>{{ user.username }}</span>
                         </a>
                     {% endwith %}
-
-                    {% include "partials/theme_toggle.html" %}
                 {% else %}
                     {% include "partials/theme_toggle.html" %}
                     <a href="{% url 'login' %}" class="btn btn-ghost">Sign in</a>
