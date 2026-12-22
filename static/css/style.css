@@ -1000,3 +1000,96 @@ a.page-link:hover {
         }
     }
 }
+
+/* Clickable avatar zoom trigger */
+.avatar-zoom-btn {
+    padding: 0;
+    cursor: zoom-in;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.avatar-zoom-btn:hover {
+    transform: scale(1.03);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.avatar-zoom-btn:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px var(--accent);
+}
+
+/* Avatar lightbox modal */
+.avatar-dialog {
+    width: calc(100% - 2rem);
+    max-width: 340px;
+    padding: 0;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: 0 20px 50px rgb(0 0 0 / 0.3);
+}
+
+.avatar-dialog::backdrop {
+    background: rgb(0 0 0 / 0.55);
+    backdrop-filter: blur(3px);
+}
+
+.avatar-dialog-body {
+    padding: 0.9rem;
+}
+
+.avatar-dialog-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+}
+
+.avatar-dialog-title {
+    font-size: 0.9rem;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.avatar-dialog-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    color: var(--text-muted);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.avatar-dialog-close:hover,
+.avatar-dialog-close:focus-visible {
+    outline: none;
+    color: var(--text);
+    background: var(--surface-subtle);
+    border-color: var(--border);
+}
+
+.avatar-dialog-img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    object-fit: cover;
+    border-radius: 10px;
+    background: var(--surface-subtle);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .avatar-dialog[open] {
+        animation: confirm-dialog-in 0.14s ease-out;
+    }
+}

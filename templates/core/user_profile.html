@@ -1,6 +1,13 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}{{ profile_user.username }} — cellar{% endblock %}
+
+{% block scripts %}
+    {% if profile_user.profile.avatar %}
+        <script src="{% static 'js/avatar_lightbox.js' %}" defer></script>
+    {% endif %}
+{% endblock %}
 
 {% block content %}
 <main class="container">
@@ -16,9 +23,20 @@
         <div class="profile-hero">
             <div class="avatar avatar-lg" {% if not profile_user.profile.avatar %}aria-hidden="true"{% endif %}>
                 {% if profile_user.profile.avatar %}
-                    <img src="{{ profile_user.profile.avatar.url }}" alt="{{ profile_user.username }}'s profile picture">
+                    <button
+                        type="button"
+                        class="avatar avatar-lg avatar-zoom-btn"
+                        data-avatar-trigger
+                        data-avatar-title="{{ profile_user.get_full_name|default:profile_user.username }}"
+                        aria-label="View profile picture larger"
+                        title="View larger"
+                    >
+                        <img src="{{ profile_user.profile.avatar.url }}" alt="{{ profile_user.username }}'s profile picture">
+                    </button>
                 {% else %}
-                    {{ profile_user.first_name|default:profile_user.username|slice:":1"|upper }}
+                    <div class="avatar avatar-lg" aria-hidden="true">
+                        {{ profile_user.first_name|default:profile_user.username|slice:":1"|upper }}
+                    </div>
                 {% endif %}
             </div>
 
@@ -84,5 +102,31 @@
             </div>
         {% endif %}
     </section>
+        {% if profile_user.profile.avatar %}
+        <dialog
+            id="avatar-lightbox"
+            class="avatar-dialog"
+            aria-labelledby="avatar-lightbox-title"
+        >
+            <div class="avatar-dialog-body">
+                <div class="avatar-dialog-header">
+                    <span id="avatar-lightbox-title" class="avatar-dialog-title">Profile picture</span>
+                    <button
+                        type="button"
+                        class="avatar-dialog-close"
+                        data-avatar-close
+                        aria-label="Close"
+                        autofocus
+                    >
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M18 6 6 18"/>
+                            <path d="m6 6 12 12"/>
+                        </svg>
+                    </button>
+                </div>
+                <img src="" alt="" class="avatar-dialog-img" data-avatar-lightbox-img>
+            </div>
+        </dialog>
+    {% endif %}
 </main>
 {% endblock %}
