@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
     <script src="{% static 'js/theme.js' %}" defer></script>
+    <script src="{% static 'js/confirm_dialog.js' %}" defer></script>
     {% block scripts %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
@@ -67,5 +68,6 @@
     {% endblock %}
 
     {% block content %}{% endblock %}
+    {% include "partials/confirm_dialog.html" %}
 </body>
 </html>

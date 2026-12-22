@@ -68,7 +68,16 @@
         {% if is_own_profile %}
             <div class="profile-footer">
                 <span class="muted">Sign out of your account on this device.</span>
-                <form action="{% url 'logout' %}" method="post" class="inline-form">
+                <form
+                    action="{% url 'logout' %}"
+                    method="post"
+                    class="inline-form"
+                    data-confirm
+                    data-confirm-title="Log out of cellar?"
+                    data-confirm-message="You'll need to sign in again to access your account."
+                    data-confirm-ok="Log out"
+                    data-confirm-variant="danger"
+                >
                     {% csrf_token %}
                     <button type="submit" class="btn btn-danger-ghost">Log out</button>
                 </form>
