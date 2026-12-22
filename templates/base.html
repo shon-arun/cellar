@@ -57,10 +57,6 @@
                     {% endwith %}
 
                     {% include "partials/theme_toggle.html" %}
-                    <form action="{% url 'logout' %}" method="post" class="inline-form">
-                        {% csrf_token %}
-                        <button type="submit" class="btn btn-ghost">Log out</button>
-                    </form>
                 {% else %}
                     {% include "partials/theme_toggle.html" %}
                     <a href="{% url 'login' %}" class="btn btn-ghost">Sign in</a>
