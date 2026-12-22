@@ -380,6 +380,7 @@ a.user-pill.is-active {
 .profile-hero {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 1.25rem;
     padding-bottom: 1.5rem;
     border-bottom: 1px solid var(--border);
@@ -511,6 +512,7 @@ a.user-pill.is-active {
     }
 
     .profile-hero {
+        width: 100%;
         flex-wrap: wrap;
     }
 
@@ -520,6 +522,8 @@ a.user-pill.is-active {
 
     .profile-actions .btn {
         flex: 1;
+        white-space: nowrap;
+        text-align: center;
     }
 
     .profile-footer {
