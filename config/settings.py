@@ -28,7 +28,7 @@ SECRET_KEY = os.environ['DJANGO_SECRET_KEY']
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.environ.get('DJANGO_DEBUG', 'False') == 'True'
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = ['*'] if DEBUG else []
 
 
 # Application definition
@@ -41,6 +41,7 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'core',
+    'vault',
 ]
 
 MIDDLEWARE = [
@@ -137,3 +138,14 @@ MAILERS = {
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'home'
 LOGOUT_REDIRECT_URL = 'login'
+
+VAULT_ROOT = BASE_DIR / 'vault_storage'
+
+_raw_vault_key = os.environ['VAULT_MASTER_KEY'].strip()
+try:
+    VAULT_MASTER_KEY = bytes.fromhex(_raw_vault_key)
+except ValueError as exc:
+    raise ValueError('VAULT_MASTER_KEY must be a valid 64-character hex string.') from exc
+
+if len(VAULT_MASTER_KEY) != 32:
+    raise ValueError('VAULT_MASTER_KEY must decode to exactly 32 bytes (64 hex characters).')
