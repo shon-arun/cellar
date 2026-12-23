@@ -1,21 +1,45 @@
 {% extends "base.html" %}
 {% load static %}
 
-{% block title %}Upload file — cellar{% endblock %}
+{% block title %}Upload files — cellar{% endblock %}
 
 {% block scripts %}
-    <script src="{% static 'js/upload_progress.js' %}" defer></script>
+    <script src="{% static 'js/vault_upload.js' %}" defer></script>
 {% endblock %}
 
 {% block content %}
 <main class="container">
-    <div class="page-header">
-        <h1>Upload file</h1>
-        <p class="muted">Files are encrypted on disk with a per-file AES-256-GCM key before storage.</p>
+    <div class="breadcrumb-back">
+        <a href="{{ return_url }}" class="nav-link">
+            &larr; Back to {% if return_folder %}{{ return_folder.name }}{% else %}Vault{% endif %}
+        </a>
     </div>
 
-    <section class="panel panel-narrow">
-        <form method="post" enctype="multipart/form-data" class="stack-form" data-upload-form>
+    <div class="page-header directory-header">
+        <div>
+            <h1>Upload files</h1>
+            <p class="muted">Files are encrypted on disk with a per-file AES-256-GCM key before storage.</p>
+        </div>
+
+        <div class="vault-header-actions">
+            <a
+                href="{{ return_url }}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn btn-ghost"
+            >Open Vault in new tab &nearr;</a>
+        </div>
+    </div>
+
+    <section class="panel upload-panel">
+        <form
+            method="post"
+            enctype="multipart/form-data"
+            class="stack-form"
+            data-upload-form
+            data-return-url="{{ return_url }}"
+            data-return-label="{% if return_folder %}{{ return_folder.name }}{% else %}Vault{% endif %}"
+        >
             {% csrf_token %}
 
             {% if form.non_field_errors %}
@@ -27,70 +51,118 @@
             {% endif %}
 
             <div class="alert" role="alert" data-upload-error hidden></div>
+            <div class="alert alert-info" role="status" data-upload-notice hidden></div>
 
             <div class="field">
-                <label for="{{ form.file.id_for_label }}">File</label>
-                {{ form.file }}
+                <label for="{{ form.file.id_for_label }}">Files</label>
+                <div class="upload-dropzone" data-upload-dropzone>
+                    <svg
+                        class="upload-dropzone-icon"
+                        width="24"
+                        height="24"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.75"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                    >
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                        <polyline points="17 8 12 3 7 8"/>
+                        <line x1="12" y1="3" x2="12" y2="15"/>
+                    </svg>
+                    <div class="upload-dropzone-copy">
+                        <span class="upload-dropzone-title">Drop files here or choose from your device</span>
+                        <span class="field-hint">Select one or more files. Additional selections append to the queue; folders are not supported.</span>
+                    </div>
+                    <div class="upload-dropzone-input" data-upload-input-wrap>
+                        {{ form.file }}
+                    </div>
+                    <button
+                        type="button"
+                        class="btn btn-ghost btn-sm"
+                        data-upload-browse
+                        hidden
+                    >Choose files</button>
+                </div>
                 {% for error in form.file.errors %}
                     <span class="field-error">{{ error }}</span>
                 {% endfor %}
             </div>
 
-            <div class="field">
-                <label for="{{ form.visibility.id_for_label }}">Visibility</label>
-                {{ form.visibility }}
-                <span class="field-hint">Private files are visible only to you. Shared files can be downloaded by all signed-in members.</span>
-                {% for error in form.visibility.errors %}
-                    <span class="field-error">{{ error }}</span>
-                {% endfor %}
-            </div>
-
-            <div class="field">
-                <label for="{{ form.folder.id_for_label }}">Folder</label>
-                {{ form.folder }}
-                <span class="field-hint">Optional. Must match the file visibility.</span>
-                {% if form.folder.errors %}
-                    <span class="field-error">{{ form.folder.errors.0 }}</span>
-                {% endif %}
-            </div>
-
-            <div class="field">
-                <label for="{{ form.tags_input.id_for_label }}">Tags</label>
-                {{ form.tags_input }}
-                <span class="field-hint">Optional comma-separated tags (lowercased automatically).</span>
-                {% if form.tags_input.errors %}
-                    <span class="field-error">{{ form.tags_input.errors.0 }}</span>
-                {% endif %}
-            </div>
-
-            <div class="field">
-                <label for="{{ form.description.id_for_label }}">Description</label>
-                {{ form.description }}
-                {% for error in form.description.errors %}
-                    <span class="field-error">{{ error }}</span>
-                {% endfor %}
-            </div>
-
-            <div class="upload-progress" data-upload-progress hidden>
-                <div class="upload-progress-header">
-                    <span data-upload-status>Uploading...</span>
-                    <span class="mono muted" data-upload-detail>0%</span>
+            <div class="upload-queue" data-upload-queue hidden>
+                <div class="upload-queue-header">
+                    <span class="upload-queue-summary mono" data-upload-summary>0 files</span>
+                    <button
+                        type="button"
+                        class="btn btn-ghost btn-sm"
+                        data-upload-clear
+                    >Clear queue</button>
                 </div>
-                <div class="progress-track">
-                    <div
-                        class="progress-fill"
-                        role="progressbar"
-                        aria-valuemin="0"
-                        aria-valuemax="100"
-                        aria-valuenow="0"
-                        data-upload-bar
-                    ></div>
+                <ul class="upload-queue-list" data-upload-list aria-live="polite"></ul>
+            </div>
+
+            <div class="upload-complete" data-upload-complete role="status" hidden>
+                <span class="upload-complete-text" data-upload-complete-text></span>
+                <div class="upload-complete-actions">
+                    <a href="{{ return_url }}" class="btn btn-primary btn-sm" data-upload-return-link>
+                        Go to {% if return_folder %}{{ return_folder.name }}{% else %}Vault{% endif %}
+                    </a>
+                    <button
+                        type="button"
+                        class="btn btn-ghost btn-sm"
+                        data-upload-retry
+                        hidden
+                    >Retry failed</button>
+                    <button
+                        type="button"
+                        class="btn btn-ghost btn-sm"
+                        data-upload-reset
+                    >Upload more</button>
+                </div>
+            </div>
+
+            <div class="stack-form" data-upload-metadata>
+                <div class="field">
+                    <label for="{{ form.visibility.id_for_label }}">Visibility</label>
+                    {{ form.visibility }}
+                    <span class="field-hint">Applies to all queued files. Private files are visible only to you; shared files can be downloaded by all signed-in members.</span>
+                    {% for error in form.visibility.errors %}
+                        <span class="field-error">{{ error }}</span>
+                    {% endfor %}
+                </div>
+
+                <div class="field">
+                    <label for="{{ form.folder.id_for_label }}">Folder</label>
+                    {{ form.folder }}
+                    <span class="field-hint">Optional. Must match the selected visibility.</span>
+                    {% if form.folder.errors %}
+                        <span class="field-error">{{ form.folder.errors.0 }}</span>
+                    {% endif %}
+                </div>
+
+                <div class="field">
+                    <label for="{{ form.tags_input.id_for_label }}">Tags</label>
+                    {{ form.tags_input }}
+                    <span class="field-hint">Optional comma-separated tags (lowercased automatically) applied to every file in this batch.</span>
+                    {% if form.tags_input.errors %}
+                        <span class="field-error">{{ form.tags_input.errors.0 }}</span>
+                    {% endif %}
+                </div>
+
+                <div class="field">
+                    <label for="{{ form.description.id_for_label }}">Description</label>
+                    {{ form.description }}
+                    {% for error in form.description.errors %}
+                        <span class="field-error">{{ error }}</span>
+                    {% endfor %}
                 </div>
             </div>
 
             <div class="form-actions">
                 <button type="submit" class="btn btn-primary" data-upload-submit>Encrypt &amp; upload</button>
-                <a href="{% url 'vault:file_list' %}" class="btn btn-ghost" data-upload-cancel-link>Cancel</a>
+                <a href="{{ return_url }}" class="btn btn-ghost" data-upload-cancel-link>Cancel</a>
                 <button type="button" class="btn btn-danger-ghost" data-upload-abort hidden>Cancel upload</button>
             </div>
         </form>
