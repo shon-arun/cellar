@@ -1,5 +1,3 @@
-from django.test import TestCase
-
 import hashlib
 import io
 import os
@@ -7,19 +5,28 @@ import tempfile
 import uuid
 from pathlib import Path
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 
 from vault.crypto import (
     CHUNK_LEN_STRUCT,
     HEADER_STRUCT,
     VaultIntegrityError,
+    VaultPassphraseError,
+    change_wrapped_dek_passphrase,
     encrypt_stream_to_file,
     get_vault_path,
+    lock_wrapped_dek,
     open_decrypted_stream,
+    unlock_wrapped_dek,
 )
 
+FAST_ARGON2 = {
+    'VAULT_ARGON2_MEMORY_COST': 1024,
+    'VAULT_ARGON2_ITERATIONS': 1,
+    'VAULT_ARGON2_LANES': 1,
+}
 
-# Create your tests here.
+
 class FakeUploadedFile:
     """Mimics Django UploadedFile.chunks() yielding uneven pieces."""
 
@@ -51,6 +58,7 @@ class VaultCryptoTests(SimpleTestCase):
             vault_root=self.vault_root,
         )
 
+        self.assertFalse(info.is_passphrase_locked)
         self.assertEqual(info.size_bytes, len(payload))
         self.assertEqual(info.sha256, hashlib.sha256(payload).hexdigest())
 
@@ -214,4 +222,205 @@ class VaultCryptoTests(SimpleTestCase):
             )
 
         self.assertEqual(list(self.vault_root.iterdir()), [])
-        
+
+    def test_passphrase_roundtrip_with_default_argon2_params(self):
+        file_uuid = uuid.uuid4()
+        payload = b'nested-argon2id-production-defaults'
+        info = encrypt_stream_to_file(
+            io.BytesIO(payload),
+            file_uuid,
+            chunk_size=1024,
+            kek=self.kek,
+            vault_root=self.vault_root,
+            passphrase='correct horse battery staple',
+        )
+
+        self.assertTrue(info.is_passphrase_locked)
+        with open_decrypted_stream(
+            file_uuid,
+            info.wrapped_dek,
+            info.dek_nonce,
+            kek=self.kek,
+            vault_root=self.vault_root,
+            passphrase='correct horse battery staple',
+        ) as reader:
+            self.assertEqual(reader.read(), payload)
+
+    @override_settings(**FAST_ARGON2)
+    def test_passphrase_failures_and_domain_separation(self):
+        file_uuid = uuid.uuid4()
+        payload = b'sensitive payload bytes'
+        info = encrypt_stream_to_file(
+            io.BytesIO(payload),
+            file_uuid,
+            chunk_size=1024,
+            kek=self.kek,
+            vault_root=self.vault_root,
+            passphrase='my-secret-passphrase',
+        )
+
+        # Wrong passphrase raises VaultPassphraseError specifically.
+        with self.assertRaises(VaultPassphraseError):
+            open_decrypted_stream(
+                file_uuid,
+                info.wrapped_dek,
+                info.dek_nonce,
+                kek=self.kek,
+                vault_root=self.vault_root,
+                passphrase='wrong-passphrase',
+            )
+
+        # Empty passphrase raises VaultPassphraseError.
+        with self.assertRaises(VaultPassphraseError):
+            open_decrypted_stream(
+                file_uuid,
+                info.wrapped_dek,
+                info.dek_nonce,
+                kek=self.kek,
+                vault_root=self.vault_root,
+                passphrase='',
+            )
+
+        # Attempting to open a locked file without a passphrase fails outer AAD.
+        with self.assertRaises(VaultIntegrityError) as ctx:
+            open_decrypted_stream(
+                file_uuid,
+                info.wrapped_dek,
+                info.dek_nonce,
+                kek=self.kek,
+                vault_root=self.vault_root,
+            )
+        self.assertNotIsInstance(ctx.exception, VaultPassphraseError)
+
+        # Wrong master key fails outer unwrap with VaultIntegrityError (not VaultPassphraseError).
+        with self.assertRaises(VaultIntegrityError) as kek_ctx:
+            open_decrypted_stream(
+                file_uuid,
+                info.wrapped_dek,
+                info.dek_nonce,
+                kek=os.urandom(32),
+                vault_root=self.vault_root,
+                passphrase='my-secret-passphrase',
+            )
+        self.assertNotIsInstance(kek_ctx.exception, VaultPassphraseError)
+
+        # Transplanting a wrapped key to a different UUID fails outer AAD.
+        with self.assertRaises(VaultIntegrityError):
+            open_decrypted_stream(
+                uuid.uuid4(),
+                info.wrapped_dek,
+                info.dek_nonce,
+                kek=self.kek,
+                vault_root=self.vault_root,
+                passphrase='my-secret-passphrase',
+            )
+
+        # Empty passphrase cannot be used to encrypt.
+        with self.assertRaises(VaultPassphraseError):
+            encrypt_stream_to_file(
+                io.BytesIO(b'nope'),
+                uuid.uuid4(),
+                kek=self.kek,
+                vault_root=self.vault_root,
+                passphrase='',
+            )
+
+    @override_settings(**FAST_ARGON2)
+    def test_lock_change_and_unlock_dek_without_touching_blob(self):
+        payload = os.urandom(2048)
+        file_uuid, info = self._roundtrip(payload, chunk_size=1024)
+        blob_path = get_vault_path(file_uuid, vault_root=self.vault_root)
+        blob_bytes_before = blob_path.read_bytes()
+
+        # Unlocked -> Locked
+        locked_dek, locked_nonce = lock_wrapped_dek(
+            info.wrapped_dek,
+            info.dek_nonce,
+            file_uuid,
+            'initial-pass',
+            kek=self.kek,
+        )
+        with self.assertRaises(VaultIntegrityError):
+            open_decrypted_stream(
+                file_uuid,
+                locked_dek,
+                locked_nonce,
+                kek=self.kek,
+                vault_root=self.vault_root,
+            )
+        with open_decrypted_stream(
+            file_uuid,
+            locked_dek,
+            locked_nonce,
+            kek=self.kek,
+            vault_root=self.vault_root,
+            passphrase='initial-pass',
+        ) as reader:
+            self.assertEqual(reader.read(), payload)
+
+        # Change passphrase requires correct current passphrase.
+        with self.assertRaises(VaultPassphraseError):
+            change_wrapped_dek_passphrase(
+                locked_dek,
+                locked_nonce,
+                file_uuid,
+                'wrong-current',
+                'rotated-pass',
+                kek=self.kek,
+            )
+
+        rotated_dek, rotated_nonce = change_wrapped_dek_passphrase(
+            locked_dek,
+            locked_nonce,
+            file_uuid,
+            'initial-pass',
+            'rotated-pass',
+            kek=self.kek,
+        )
+        with self.assertRaises(VaultPassphraseError):
+            open_decrypted_stream(
+                file_uuid,
+                rotated_dek,
+                rotated_nonce,
+                kek=self.kek,
+                vault_root=self.vault_root,
+                passphrase='initial-pass',
+            )
+        with open_decrypted_stream(
+            file_uuid,
+            rotated_dek,
+            rotated_nonce,
+            kek=self.kek,
+            vault_root=self.vault_root,
+            passphrase='rotated-pass',
+        ) as reader:
+            self.assertEqual(reader.read(), payload)
+
+        # Unlock (remove passphrase) requires current passphrase.
+        with self.assertRaises(VaultPassphraseError):
+            unlock_wrapped_dek(
+                rotated_dek,
+                rotated_nonce,
+                file_uuid,
+                'initial-pass',
+                kek=self.kek,
+            )
+
+        unlocked_dek, unlocked_nonce = unlock_wrapped_dek(
+            rotated_dek,
+            rotated_nonce,
+            file_uuid,
+            'rotated-pass',
+            kek=self.kek,
+        )
+        with open_decrypted_stream(
+            file_uuid,
+            unlocked_dek,
+            unlocked_nonce,
+            kek=self.kek,
+            vault_root=self.vault_root,
+        ) as reader:
+            self.assertEqual(reader.read(), payload)
+
+        # Disk ciphertext blob was never modified across all key transitions.
+        self.assertEqual(blob_path.read_bytes(), blob_bytes_before)

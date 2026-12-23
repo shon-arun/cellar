@@ -8,6 +8,7 @@ from pathlib import Path
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
 from django.conf import settings
 
 MAGIC = b'CLRV'
@@ -23,6 +24,17 @@ CHUNK_LEN_STRUCT = struct.Struct('>I')
 CHUNK_AAD_STRUCT = struct.Struct('>4sB16sQBI')
 DEK_AAD_PREFIX = b'CLRV-DEK-v1'
 
+PASSPHRASE_DEK_OUTER_AAD_PREFIX = b'CLRV-PDEK-v1'
+PASSPHRASE_INNER_MAGIC = b'CLRP'
+PASSPHRASE_INNER_VERSION = 1
+PASSPHRASE_SALT_SIZE = 16
+PASSPHRASE_INNER_HEADER_STRUCT = struct.Struct('>4sBIII16s12s')
+PASSPHRASE_INNER_AAD_STRUCT = struct.Struct('>4sB16sIII')
+
+DEFAULT_ARGON2_MEMORY_COST = 65536  # 64 MiB (in KiB)
+DEFAULT_ARGON2_ITERATIONS = 3
+DEFAULT_ARGON2_LANES = 4
+
 
 class VaultCryptoError(Exception):
     """Base error for vault cryptographic operations."""
@@ -32,6 +44,10 @@ class VaultIntegrityError(VaultCryptoError):
     """Raised when key unwrapping or ciphertext authentication fails."""
 
 
+class VaultPassphraseError(VaultIntegrityError):
+    """Raised when a passphrase-locked file key cannot be unlocked."""
+
+
 @dataclass(frozen=True)
 class EncryptedBlobInfo:
     size_bytes: int
@@ -39,6 +55,7 @@ class EncryptedBlobInfo:
     wrapped_dek: bytes
     dek_nonce: bytes
     key_version: int = KEY_VERSION
+    is_passphrase_locked: bool = False
 
 
 def _coerce_uuid(file_uuid) -> uuid.UUID:
@@ -52,6 +69,59 @@ def _resolve_kek(kek: bytes | None) -> bytes:
     if not isinstance(key, (bytes, bytearray)) or len(key) != DEK_SIZE:
         raise VaultCryptoError('KEK must be exactly 32 bytes.')
     return bytes(key)
+
+
+def _resolve_argon2_params(
+    *,
+    memory_cost: int | None = None,
+    iterations: int | None = None,
+    lanes: int | None = None,
+) -> tuple[int, int, int]:
+    resolved_memory = (
+        getattr(settings, 'VAULT_ARGON2_MEMORY_COST', DEFAULT_ARGON2_MEMORY_COST)
+        if memory_cost is None
+        else memory_cost
+    )
+    resolved_iterations = (
+        getattr(settings, 'VAULT_ARGON2_ITERATIONS', DEFAULT_ARGON2_ITERATIONS)
+        if iterations is None
+        else iterations
+    )
+    resolved_lanes = (
+        getattr(settings, 'VAULT_ARGON2_LANES', DEFAULT_ARGON2_LANES)
+        if lanes is None
+        else lanes
+    )
+    if (
+        not isinstance(resolved_iterations, int)
+        or not isinstance(resolved_lanes, int)
+        or not isinstance(resolved_memory, int)
+        or resolved_iterations < 1
+        or resolved_lanes < 1
+        or resolved_memory < 8 * resolved_lanes
+    ):
+        raise VaultCryptoError('Invalid Argon2id parameters.')
+    return resolved_memory, resolved_iterations, resolved_lanes
+
+
+def _derive_passphrase_kek(
+    passphrase: str,
+    salt: bytes,
+    *,
+    memory_cost: int,
+    iterations: int,
+    lanes: int,
+) -> bytes:
+    if not isinstance(passphrase, str) or not passphrase:
+        raise VaultPassphraseError('Passphrase cannot be empty.')
+    kdf = Argon2id(
+        salt=salt,
+        length=DEK_SIZE,
+        iterations=iterations,
+        lanes=lanes,
+        memory_cost=memory_cost,
+    )
+    return kdf.derive(passphrase.encode('utf-8'))
 
 
 def _derive_chunk_nonce(base_nonce: bytes, chunk_index: int) -> bytes:
@@ -131,6 +201,203 @@ def unwrap_dek(
     return dek
 
 
+def wrap_dek_with_passphrase(
+    dek: bytes,
+    file_uuid,
+    passphrase: str,
+    *,
+    kek: bytes | None = None,
+    memory_cost: int | None = None,
+    iterations: int | None = None,
+    lanes: int | None = None,
+) -> tuple[bytes, bytes]:
+    """Nested wrap: Argon2id(passphrase) inner wrap inside VAULT_MASTER_KEY outer wrap."""
+    if len(dek) != DEK_SIZE:
+        raise VaultCryptoError('DEK must be exactly 32 bytes.')
+    uid = _coerce_uuid(file_uuid)
+    m_cost, iters, p_lanes = _resolve_argon2_params(
+        memory_cost=memory_cost,
+        iterations=iterations,
+        lanes=lanes,
+    )
+
+    salt = os.urandom(PASSPHRASE_SALT_SIZE)
+    inner_nonce = os.urandom(NONCE_SIZE)
+    pass_kek = _derive_passphrase_kek(
+        passphrase,
+        salt,
+        memory_cost=m_cost,
+        iterations=iters,
+        lanes=p_lanes,
+    )
+    inner_aad = PASSPHRASE_INNER_AAD_STRUCT.pack(
+        PASSPHRASE_INNER_MAGIC,
+        PASSPHRASE_INNER_VERSION,
+        uid.bytes,
+        m_cost,
+        iters,
+        p_lanes,
+    )
+    inner_wrapped = AESGCM(pass_kek).encrypt(inner_nonce, dek, inner_aad)
+    inner_envelope = (
+        PASSPHRASE_INNER_HEADER_STRUCT.pack(
+            PASSPHRASE_INNER_MAGIC,
+            PASSPHRASE_INNER_VERSION,
+            m_cost,
+            iters,
+            p_lanes,
+            salt,
+            inner_nonce,
+        )
+        + inner_wrapped
+    )
+
+    outer_nonce = os.urandom(NONCE_SIZE)
+    outer_aad = PASSPHRASE_DEK_OUTER_AAD_PREFIX + uid.bytes
+    outer_wrapped = AESGCM(_resolve_kek(kek)).encrypt(outer_nonce, inner_envelope, outer_aad)
+    return outer_wrapped, outer_nonce
+
+
+def unwrap_dek_with_passphrase(
+    wrapped_dek: bytes,
+    dek_nonce: bytes,
+    file_uuid,
+    passphrase: str,
+    *,
+    kek: bytes | None = None,
+) -> bytes:
+    """Unwrap outer VAULT_MASTER_KEY layer, then unlock inner Argon2id layer."""
+    if not isinstance(passphrase, str) or not passphrase:
+        raise VaultPassphraseError('Passphrase is required.')
+
+    uid = _coerce_uuid(file_uuid)
+    if len(dek_nonce) != NONCE_SIZE:
+        raise VaultIntegrityError('Invalid DEK nonce length.')
+
+    outer_aad = PASSPHRASE_DEK_OUTER_AAD_PREFIX + uid.bytes
+    try:
+        inner_envelope = AESGCM(_resolve_kek(kek)).decrypt(
+            bytes(dek_nonce),
+            bytes(wrapped_dek),
+            outer_aad,
+        )
+    except InvalidTag as exc:
+        raise VaultIntegrityError('Failed to unwrap master-key envelope.') from exc
+
+    expected_len = PASSPHRASE_INNER_HEADER_STRUCT.size + DEK_SIZE + GCM_TAG_SIZE
+    if len(inner_envelope) != expected_len:
+        raise VaultIntegrityError('Corrupted passphrase key envelope.')
+
+    magic, version, m_cost, iters, p_lanes, salt, inner_nonce = (
+        PASSPHRASE_INNER_HEADER_STRUCT.unpack_from(inner_envelope, 0)
+    )
+    if magic != PASSPHRASE_INNER_MAGIC:
+        raise VaultIntegrityError('Unrecognized passphrase envelope format.')
+    if version != PASSPHRASE_INNER_VERSION:
+        raise VaultIntegrityError(f'Unsupported passphrase envelope version: {version}.')
+    if iters < 1 or p_lanes < 1 or m_cost < 8 * p_lanes:
+        raise VaultIntegrityError('Invalid KDF parameters in passphrase envelope.')
+
+    inner_wrapped = inner_envelope[PASSPHRASE_INNER_HEADER_STRUCT.size :]
+    pass_kek = _derive_passphrase_kek(
+        passphrase,
+        salt,
+        memory_cost=m_cost,
+        iterations=iters,
+        lanes=p_lanes,
+    )
+    inner_aad = PASSPHRASE_INNER_AAD_STRUCT.pack(
+        PASSPHRASE_INNER_MAGIC,
+        PASSPHRASE_INNER_VERSION,
+        uid.bytes,
+        m_cost,
+        iters,
+        p_lanes,
+    )
+    try:
+        dek = AESGCM(pass_kek).decrypt(inner_nonce, inner_wrapped, inner_aad)
+    except InvalidTag as exc:
+        raise VaultPassphraseError('Incorrect passphrase.') from exc
+
+    if len(dek) != DEK_SIZE:
+        raise VaultIntegrityError('Unwrapped DEK has invalid length.')
+    return dek
+
+
+def lock_wrapped_dek(
+    wrapped_dek: bytes,
+    dek_nonce: bytes,
+    file_uuid,
+    passphrase: str,
+    *,
+    kek: bytes | None = None,
+    memory_cost: int | None = None,
+    iterations: int | None = None,
+    lanes: int | None = None,
+) -> tuple[bytes, bytes]:
+    """Re-wrap an unlocked DEK with a passphrase without touching the encrypted blob."""
+    dek = unwrap_dek(wrapped_dek, dek_nonce, file_uuid, kek=kek)
+    return wrap_dek_with_passphrase(
+        dek,
+        file_uuid,
+        passphrase,
+        kek=kek,
+        memory_cost=memory_cost,
+        iterations=iterations,
+        lanes=lanes,
+    )
+
+
+def change_wrapped_dek_passphrase(
+    wrapped_dek: bytes,
+    dek_nonce: bytes,
+    file_uuid,
+    current_passphrase: str,
+    new_passphrase: str,
+    *,
+    kek: bytes | None = None,
+    memory_cost: int | None = None,
+    iterations: int | None = None,
+    lanes: int | None = None,
+) -> tuple[bytes, bytes]:
+    """Verify current passphrase and re-wrap the DEK under a new passphrase."""
+    dek = unwrap_dek_with_passphrase(
+        wrapped_dek,
+        dek_nonce,
+        file_uuid,
+        current_passphrase,
+        kek=kek,
+    )
+    return wrap_dek_with_passphrase(
+        dek,
+        file_uuid,
+        new_passphrase,
+        kek=kek,
+        memory_cost=memory_cost,
+        iterations=iterations,
+        lanes=lanes,
+    )
+
+
+def unlock_wrapped_dek(
+    wrapped_dek: bytes,
+    dek_nonce: bytes,
+    file_uuid,
+    current_passphrase: str,
+    *,
+    kek: bytes | None = None,
+) -> tuple[bytes, bytes]:
+    """Verify current passphrase and remove passphrase wrapping from the DEK."""
+    dek = unwrap_dek_with_passphrase(
+        wrapped_dek,
+        dek_nonce,
+        file_uuid,
+        current_passphrase,
+        kek=kek,
+    )
+    return wrap_dek(dek, file_uuid, kek=kek)
+
+
 def encrypt_stream_to_file(
     source,
     file_uuid,
@@ -138,6 +405,7 @@ def encrypt_stream_to_file(
     chunk_size: int = DEFAULT_CHUNK_SIZE,
     kek: bytes | None = None,
     vault_root: Path | None = None,
+    passphrase: str | None = None,
 ) -> EncryptedBlobInfo:
     """Envelope-encrypt a stream to `<VAULT_ROOT>/<uuid>.enc` atomically."""
     if chunk_size <= 0:
@@ -145,7 +413,17 @@ def encrypt_stream_to_file(
 
     uid = _coerce_uuid(file_uuid)
     dek = os.urandom(DEK_SIZE)
-    wrapped_dek, dek_nonce = wrap_dek(dek, uid, kek=kek)
+    if passphrase is not None:
+        wrapped_dek, dek_nonce = wrap_dek_with_passphrase(
+            dek,
+            uid,
+            passphrase,
+            kek=kek,
+        )
+        is_locked = True
+    else:
+        wrapped_dek, dek_nonce = wrap_dek(dek, uid, kek=kek)
+        is_locked = False
 
     base_nonce = os.urandom(NONCE_SIZE)
     aesgcm = AESGCM(dek)
@@ -203,6 +481,7 @@ def encrypt_stream_to_file(
         wrapped_dek=wrapped_dek,
         dek_nonce=dek_nonce,
         key_version=KEY_VERSION,
+        is_passphrase_locked=is_locked,
     )
 
 
@@ -217,9 +496,19 @@ class DecryptingFileReader:
         dek_nonce: bytes,
         *,
         kek: bytes | None = None,
+        passphrase: str | None = None,
     ):
         self._file_uuid = _coerce_uuid(file_uuid)
-        dek = unwrap_dek(wrapped_dek, dek_nonce, self._file_uuid, kek=kek)
+        if passphrase is not None:
+            dek = unwrap_dek_with_passphrase(
+                wrapped_dek,
+                dek_nonce,
+                self._file_uuid,
+                passphrase,
+                kek=kek,
+            )
+        else:
+            dek = unwrap_dek(wrapped_dek, dek_nonce, self._file_uuid, kek=kek)
         self._aesgcm = AESGCM(dek)
         self._fh = open(path, 'rb')
         self._buf = bytearray()
@@ -349,6 +638,14 @@ def open_decrypted_stream(
     *,
     kek: bytes | None = None,
     vault_root: Path | None = None,
+    passphrase: str | None = None,
 ) -> DecryptingFileReader:
     path = get_vault_path(file_uuid, vault_root=vault_root)
-    return DecryptingFileReader(path, file_uuid, wrapped_dek, dek_nonce, kek=kek)
+    return DecryptingFileReader(
+        path,
+        file_uuid,
+        wrapped_dek,
+        dek_nonce,
+        kek=kek,
+        passphrase=passphrase,
+    )
