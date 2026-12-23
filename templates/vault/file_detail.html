@@ -37,22 +37,58 @@
         <div class="file-detail-header">
             <div class="file-detail-title">
                 <h1>{{ vault_file.original_name }}</h1>
+                {% if vault_file.is_passphrase_locked %}
+                    <span class="role-badge">Locked</span>
+                {% endif %}
                 <span class="role-badge">{{ vault_file.get_visibility_display }}</span>
             </div>
 
             <div class="file-detail-actions">
-                <a href="{% url 'vault:file_download' vault_file.id %}" class="btn btn-primary">Download</a>
+                {% if not vault_file.is_passphrase_locked %}
+                    <a href="{% url 'vault:file_download' vault_file.id %}" class="btn btn-primary">Download</a>
+                {% endif %}
                 {% if can_manage %}
                     <a href="{% url 'vault:file_edit' vault_file.id %}" class="btn btn-ghost">Edit</a>
+                    <a href="{% url 'vault:file_passphrase' vault_file.id %}" class="btn btn-ghost">Passphrase</a>
                 {% endif %}
             </div>
         </div>
+
+        {% if vault_file.is_passphrase_locked and unlock_form %}
+            <form
+                action="{% url 'vault:file_download' vault_file.id %}"
+                method="post"
+                class="unlock-inline"
+            >
+                {% csrf_token %}
+                <label for="{{ unlock_form.passphrase.id_for_label }}" class="unlock-inline-label">
+                    Passphrase required to download
+                </label>
+                <div class="unlock-inline-row">
+                    {{ unlock_form.passphrase }}
+                    <button type="submit" class="btn btn-primary">Unlock &amp; download</button>
+                </div>
+                <span class="field-hint">
+                    Enter this file's passphrase to decrypt and stream the download. Failed attempts are recorded in the audit log.
+                </span>
+            </form>
+        {% endif %}
 
         {% if vault_file.description %}
             <p class="file-description">{{ vault_file.description }}</p>
         {% endif %}
 
         <dl class="meta-list">
+            <div class="meta-row">
+                <dt>Encryption</dt>
+                <dd>
+                    {% if vault_file.is_passphrase_locked %}
+                        Passphrase-locked (Argon2id + AES-256-GCM)
+                    {% else %}
+                        Standard vault key (AES-256-GCM)
+                    {% endif %}
+                </dd>
+            </div>
             <div class="meta-row">
                 <dt>Size</dt>
                 <dd class="mono">{{ vault_file.size_bytes|filesizeformat }} ({{ vault_file.size_bytes }} bytes)</dd>

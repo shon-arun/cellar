@@ -356,12 +356,17 @@
                         </div>
 
                         <div class="file-row-actions">
+                            {% if file.is_passphrase_locked %}
+                                <span class="role-badge">Locked</span>
+                            {% endif %}
                             {% if file.is_private and file.owner_id != user.id %}
                                 <span class="role-badge role-badge-other-private">Private &middot; @{{ file.owner.username }}</span>
                             {% else %}
                                 <span class="role-badge">{{ file.get_visibility_display }}</span>
                             {% endif %}
-                            <a href="{% url 'vault:file_download' file.id %}" class="btn btn-ghost btn-sm">Download</a>
+                            <a href="{% url 'vault:file_download' file.id %}" class="btn btn-ghost btn-sm">
+                                {% if file.is_passphrase_locked %}Unlock{% else %}Download{% endif %}
+                            </a>
                         </div>
                     </li>
                 {% endfor %}

@@ -2096,3 +2096,61 @@ a.upload-queue-name:hover {
         text-align: center;
     }
 }
+
+/* Inline passphrase unlock box on file detail */
+.unlock-inline {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    margin-top: 1.1rem;
+    padding: 0.9rem 1rem;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+
+.unlock-inline-label {
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: var(--text);
+}
+
+.unlock-inline-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.unlock-inline-row input {
+    flex: 1;
+    min-width: 0;
+    font-family: inherit;
+    font-size: 0.925rem;
+    padding: 0.55rem 0.75rem;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.unlock-inline-row input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.unlock-inline-row .btn {
+    white-space: nowrap;
+}
+
+@media (max-width: 700px) {
+    .unlock-inline-row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .file-row-actions {
+        flex-wrap: wrap;
+    }
+}
