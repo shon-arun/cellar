@@ -26,6 +26,7 @@ ALERT_AUDIT_ACTIONS = frozenset({
     AuditAction.AUTH_LOGIN_FAILED,
     AuditAction.AUTH_ACCESS_DENIED,
     AuditAction.VAULT_ACCESS_DENIED,
+    AuditAction.VAULT_FILE_UNLOCK_FAILED,
 })
 RECENT_FILES_LIMIT = 6
 

@@ -50,6 +50,9 @@ class VaultTestCase(TestCase):
             VAULT_ROOT=self.vault_root,
             VAULT_MASTER_KEY=self.kek,
             VAULT_TRASH_RETENTION_DAYS=30,
+            VAULT_ARGON2_MEMORY_COST=1024,
+            VAULT_ARGON2_ITERATIONS=1,
+            VAULT_ARGON2_LANES=1,
         )
         self._settings_override.enable()
         self.addCleanup(self._tmpdir.cleanup)
@@ -75,9 +78,14 @@ class VaultTestCase(TestCase):
         tags: list[str] | None = None,
         trashed_at=None,
         trashed_by=None,
+        passphrase: str | None = None,
     ) -> VaultFile:
         file_uuid = uuid.uuid4()
-        blob = encrypt_stream_to_file(io.BytesIO(content), file_uuid)
+        blob = encrypt_stream_to_file(
+            io.BytesIO(content),
+            file_uuid,
+            passphrase=passphrase,
+        )
         vault_file = VaultFile.objects.create(
             id=file_uuid,
             owner=owner,
@@ -89,6 +97,7 @@ class VaultTestCase(TestCase):
             wrapped_dek=blob.wrapped_dek,
             dek_nonce=blob.dek_nonce,
             key_version=blob.key_version,
+            is_passphrase_locked=blob.is_passphrase_locked,
             sha256=blob.sha256,
             trashed_at=trashed_at,
             trashed_by=trashed_by,

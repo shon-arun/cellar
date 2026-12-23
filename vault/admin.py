@@ -51,6 +51,7 @@ class VaultFileAdmin(StaffReadOnlyAdminMixin, admin.ModelAdmin):
         'original_name',
         'owner',
         'visibility',
+        'is_passphrase_locked',
         'folder',
         'size_bytes',
         'trashed_at',
@@ -58,6 +59,7 @@ class VaultFileAdmin(StaffReadOnlyAdminMixin, admin.ModelAdmin):
     )
     list_filter = (
         'visibility',
+        'is_passphrase_locked',
         ('trashed_at', admin.EmptyFieldListFilter),
         'created_at',
     )
@@ -67,6 +69,7 @@ class VaultFileAdmin(StaffReadOnlyAdminMixin, admin.ModelAdmin):
         'size_bytes',
         'sha256',
         'key_version',
+        'is_passphrase_locked',
         'trashed_at',
         'trashed_by',
         'created_at',
@@ -93,6 +96,13 @@ class VaultFileAdmin(StaffReadOnlyAdminMixin, admin.ModelAdmin):
             return 'In trash (unavailable for download until restored)'
         detail_url = reverse('vault:file_detail', kwargs={'file_id': obj.pk})
         download_url = reverse('vault:file_download', kwargs={'file_id': obj.pk})
+        if obj.is_passphrase_locked:
+            return format_html(
+                '<a href="{}">Open in Vault</a> &nbsp;&middot;&nbsp; '
+                '<a href="{}">Unlock &amp; download (passphrase required)</a>',
+                detail_url,
+                download_url,
+            )
         return format_html(
             '<a href="{}">Open in Vault</a> &nbsp;&middot;&nbsp; <a href="{}">Download decrypted</a>',
             detail_url,
