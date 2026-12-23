@@ -157,6 +157,7 @@ class VaultFile(models.Model):
     wrapped_dek = models.BinaryField()
     dek_nonce = models.BinaryField()
     key_version = models.PositiveSmallIntegerField(default=1)
+    is_passphrase_locked = models.BooleanField(default=False, db_index=True)
     sha256 = models.CharField(max_length=64)
     trashed_at = models.DateTimeField(null=True, blank=True, db_index=True)
     trashed_by = models.ForeignKey(
