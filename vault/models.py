@@ -1,11 +1,25 @@
 from django.db import models, transaction
 
 import uuid
+from datetime import timedelta
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 from django.utils.text import slugify
 
+
+def get_trash_retention_days() -> int:
+    raw = getattr(settings, 'VAULT_TRASH_RETENTION_DAYS', 30)
+    try:
+        return max(0, int(raw))
+    except (TypeError, ValueError):
+        return 30
+
+
+def get_trash_cutoff(now=None):
+    reference = timezone.now() if now is None else now
+    return reference - timedelta(days=get_trash_retention_days())
 
 class Visibility(models.TextChoices):
     PRIVATE = 'private', 'Private'
@@ -144,6 +158,14 @@ class VaultFile(models.Model):
     dek_nonce = models.BinaryField()
     key_version = models.PositiveSmallIntegerField(default=1)
     sha256 = models.CharField(max_length=64)
+    trashed_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    trashed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='trashed_vault_files',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -161,6 +183,23 @@ class VaultFile(models.Model):
     @property
     def is_shared(self) -> bool:
         return self.visibility == Visibility.SHARED
+
+    @property
+    def is_trashed(self) -> bool:
+        return self.trashed_at is not None
+
+    @property
+    def purge_due_at(self):
+        if self.trashed_at is None:
+            return None
+        return self.trashed_at + timedelta(days=get_trash_retention_days())
+
+    @property
+    def is_purge_due(self) -> bool:
+        due_at = self.purge_due_at
+        if due_at is None:
+            return False
+        return timezone.now() >= due_at
 
     def clean(self):
         super().clean()

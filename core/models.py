@@ -37,6 +37,8 @@ class AuditAction(models.TextChoices):
     VAULT_FILE_UPLOAD = 'vault.file_upload', 'Uploaded file'
     VAULT_FILE_DOWNLOAD = 'vault.file_download', 'Downloaded file'
     VAULT_FILE_EDIT = 'vault.file_edit', 'Edited file'
+    VAULT_FILE_TRASH = 'vault.file_trash', 'Moved file to trash'
+    VAULT_FILE_RESTORE = 'vault.file_restore', 'Restored file from trash'
     VAULT_FILE_DELETE = 'vault.file_delete', 'Deleted file'
     VAULT_FOLDER_CREATE = 'vault.folder_create', 'Created folder'
     VAULT_FOLDER_EDIT = 'vault.folder_edit', 'Edited folder'
