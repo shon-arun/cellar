@@ -29,16 +29,16 @@ from core.models import AuditAction
 # Create your views here.
 FILES_PER_PAGE = 20
 
-def get_visible_files_queryset(user):
-    if user.is_superuser:
+def get_visible_files_queryset(user, *, include_all: bool = False):
+    if include_all and user.is_superuser:
         return VaultFile.objects.all()
     return VaultFile.objects.filter(
         Q(owner=user) | Q(visibility=Visibility.SHARED)
     )
 
 
-def get_visible_folders_queryset(user):
-    if user.is_superuser:
+def get_visible_folders_queryset(user, *, include_all: bool = False):
+    if include_all and user.is_superuser:
         return Folder.objects.all()
     return Folder.objects.filter(
         Q(owner=user) | Q(visibility=Visibility.SHARED)
@@ -47,7 +47,7 @@ def get_visible_folders_queryset(user):
 
 def get_accessible_file_or_404(user, file_id):
     return get_object_or_404(
-        get_visible_files_queryset(user)
+        get_visible_files_queryset(user, include_all=True)
         .select_related('owner', 'folder')
         .prefetch_related('tags'),
         pk=file_id,
@@ -56,7 +56,7 @@ def get_accessible_file_or_404(user, file_id):
 
 def get_accessible_folder_or_404(user, folder_id):
     return get_object_or_404(
-        get_visible_folders_queryset(user).select_related('owner', 'parent'),
+        get_visible_folders_queryset(user, include_all=True).select_related('owner', 'parent'),
         pk=folder_id,
     )
 
@@ -68,10 +68,15 @@ def _parse_folder_param(raw_value):
         raise Http404('Invalid folder ID.') from exc
 
 
-def _vault_folder_url(folder_id=None) -> str:
+def _vault_folder_url(folder_id=None, *, scope_all: bool = False) -> str:
     base = reverse('vault:file_list')
+    params = {}
     if folder_id:
-        return f'{base}?{urlencode({"folder": str(folder_id)})}'
+        params['folder'] = str(folder_id)
+    if scope_all:
+        params['scope'] = 'all'
+    if params:
+        return f'{base}?{urlencode(params)}'
     return base
 
 
@@ -123,13 +128,22 @@ def file_list(request):
     if visibility not in ('all', Visibility.PRIVATE, Visibility.SHARED):
         visibility = 'all'
 
-    visible_files = get_visible_files_queryset(request.user)
-    visible_folders = get_visible_folders_queryset(request.user)
+    scope = request.GET.get('scope', '').strip().lower()
+    show_all_users = request.user.is_superuser and scope == 'all'
 
     current_folder = None
     if folder_param:
         folder_uuid = _parse_folder_param(folder_param)
         current_folder = get_accessible_folder_or_404(request.user, folder_uuid)
+        if (
+            request.user.is_superuser
+            and current_folder.visibility == Visibility.PRIVATE
+            and current_folder.owner_id != request.user.id
+        ):
+            show_all_users = True
+
+    visible_files = get_visible_files_queryset(request.user, include_all=show_all_users)
+    visible_folders = get_visible_folders_queryset(request.user, include_all=show_all_users)
 
     is_global_filter = bool(query or tag_slug)
 
@@ -166,7 +180,6 @@ def file_list(request):
             subfolders = subfolders.filter(visibility=visibility)
         breadcrumbs = current_folder.get_ancestors() if current_folder else []
 
-    # Scope tag chips to files visible to this user (and active visibility tab).
     tag_source = (
         visible_files.filter(visibility=visibility)
         if visibility in (Visibility.PRIVATE, Visibility.SHARED)
@@ -188,6 +201,7 @@ def file_list(request):
         'page_range': page_range,
         'query': query,
         'visibility': visibility,
+        'show_all_users': show_all_users,
         'current_folder': current_folder,
         'can_manage_current_folder': (
             can_manage_folder(request.user, current_folder) if current_folder else False
@@ -283,6 +297,9 @@ def file_detail(request, file_id):
         'vault_file': vault_file,
         'breadcrumbs': breadcrumbs,
         'can_manage': can_manage_file(request.user, vault_file),
+        'is_other_users_private': (
+            vault_file.is_private and vault_file.owner_id != request.user.id
+        ),
     }
     return render(request, 'vault/file_detail.html', context)
 
@@ -379,6 +396,7 @@ def file_delete(request, file_id):
     owner_username = vault_file.owner.username
     visibility = vault_file.visibility
     folder_id = vault_file.folder_id
+    is_other_private = vault_file.is_private and vault_file.owner_id != request.user.id
     vault_file.delete()
 
     log_event(
@@ -394,7 +412,7 @@ def file_delete(request, file_id):
     )
 
     messages.success(request, f'Deleted "{name}".')
-    return redirect(_vault_folder_url(folder_id))
+    return redirect(_vault_folder_url(folder_id, scope_all=is_other_private))
 
 
 @login_required
@@ -486,6 +504,7 @@ def folder_delete(request, folder_id):
     owner_username = folder.owner.username
     visibility = folder.visibility
     parent_id = folder.parent_id
+    is_other_private = folder.visibility == Visibility.PRIVATE and folder.owner_id != request.user.id
     folder.delete_and_reparent()
 
     log_event(
@@ -504,4 +523,4 @@ def folder_delete(request, folder_id):
         request,
         f'Deleted folder "{name}". Its subfolders and files were moved up one level.',
     )
-    return redirect(_vault_folder_url(parent_id))
+    return redirect(_vault_folder_url(parent_id, scope_all=is_other_private))
