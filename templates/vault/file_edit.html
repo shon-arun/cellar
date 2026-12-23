@@ -43,6 +43,24 @@
             </div>
 
             <div class="field">
+                <label for="{{ form.folder.id_for_label }}">Folder</label>
+                {{ form.folder }}
+                <span class="field-hint">Optional. Switching visibility leaves an incompatible folder and moves the file to root.</span>
+                {% if form.folder.errors %}
+                    <span class="field-error">{{ form.folder.errors.0 }}</span>
+                {% endif %}
+            </div>
+
+            <div class="field">
+                <label for="{{ form.tags_input.id_for_label }}">Tags</label>
+                {{ form.tags_input }}
+                <span class="field-hint">Optional comma-separated tags (lowercased automatically).</span>
+                {% if form.tags_input.errors %}
+                    <span class="field-error">{{ form.tags_input.errors.0 }}</span>
+                {% endif %}
+            </div>
+
+            <div class="field">
                 <label for="{{ form.description.id_for_label }}">Description</label>
                 {{ form.description }}
                 {% for error in form.description.errors %}

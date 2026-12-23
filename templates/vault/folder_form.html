@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+
+{% block title %}{% if is_edit %}Edit {{ folder.name }}{% else %}New folder{% endif %} — cellar{% endblock %}
+
+{% block content %}
+<main class="container">
+    <div class="breadcrumb-back">
+        <a href="{{ cancel_url }}" class="nav-link">&larr; Back to Vault</a>
+    </div>
+
+    <div class="page-header">
+        <h1>{% if is_edit %}Edit folder{% else %}New folder{% endif %}</h1>
+        <p class="muted">
+            {% if is_edit %}
+                Rename or move this folder. Visibility stays {{ folder.get_visibility_display }} so contents remain aligned.
+            {% else %}
+                Organize encrypted files into private or shared folders.
+            {% endif %}
+        </p>
+    </div>
+
+    <section class="panel panel-narrow">
+        <form method="post" class="stack-form">
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+                <div class="alert" role="alert">
+                    {% for error in form.non_field_errors %}
+                        <div>{{ error }}</div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <div class="field">
+                <label for="{{ form.name.id_for_label }}">Folder name</label>
+                {{ form.name }}
+                {% if form.name.errors %}
+                    <span class="field-error">{{ form.name.errors.0 }}</span>
+                {% endif %}
+            </div>
+
+            {% if form.visibility %}
+                <div class="field">
+                    <label for="{{ form.visibility.id_for_label }}">Visibility</label>
+                    {{ form.visibility }}
+                    <span class="field-hint">Private folders hold only your private files. Shared folders hold shared files from any member.</span>
+                    {% if form.visibility.errors %}
+                        <span class="field-error">{{ form.visibility.errors.0 }}</span>
+                    {% endif %}
+                </div>
+            {% endif %}
+
+            <div class="field">
+                <label for="{{ form.parent.id_for_label }}">Parent folder</label>
+                {{ form.parent }}
+                <span class="field-hint">Must match this folder's visibility.</span>
+                {% if form.parent.errors %}
+                    <span class="field-error">{{ form.parent.errors.0 }}</span>
+                {% endif %}
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">{% if is_edit %}Save changes{% else %}Create folder{% endif %}</button>
+                <a href="{{ cancel_url }}" class="btn btn-ghost">Cancel</a>
+            </div>
+        </form>
+    </section>
+</main>
+{% endblock %}

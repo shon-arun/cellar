@@ -4,9 +4,21 @@
 
 {% block content %}
 <main class="container">
-    <div class="breadcrumb-back">
-        <a href="{% url 'vault:file_list' %}" class="nav-link">&larr; Back to Vault</a>
-    </div>
+    {% if breadcrumbs %}
+        <nav class="vault-breadcrumbs" aria-label="Folder breadcrumb">
+            <a href="{% url 'vault:file_list' %}">Vault</a>
+            {% for crumb in breadcrumbs %}
+                <span class="crumb-sep" aria-hidden="true">/</span>
+                <a href="{% url 'vault:file_list' %}?folder={{ crumb.id }}">{{ crumb.name }}</a>
+            {% endfor %}
+            <span class="crumb-sep" aria-hidden="true">/</span>
+            <span class="crumb-current">{{ vault_file.original_name }}</span>
+        </nav>
+    {% else %}
+        <div class="breadcrumb-back">
+            <a href="{% url 'vault:file_list' %}" class="nav-link">&larr; Back to Vault</a>
+        </div>
+    {% endif %}
 
     {% if messages %}
         {% for message in messages %}
@@ -44,6 +56,28 @@
                 <dt>Owner</dt>
                 <dd class="mono">@{{ vault_file.owner.username }}</dd>
             </div>
+            <div class="meta-row">
+                <dt>Folder</dt>
+                <dd>
+                    {% if vault_file.folder %}
+                        <a href="{% url 'vault:file_list' %}?folder={{ vault_file.folder.id }}" class="inline-folder-link">
+                            {{ vault_file.folder.name }}
+                        </a>
+                    {% else %}
+                        <span class="muted">Root</span>
+                    {% endif %}
+                </dd>
+            </div>
+            {% if vault_file.tags.all %}
+                <div class="meta-row">
+                    <dt>Tags</dt>
+                    <dd class="detail-tags">
+                        {% for tag in vault_file.tags.all %}
+                            <a href="{% url 'vault:file_list' %}?tag={{ tag.slug }}" class="tag-chip tag-chip-sm">#{{ tag.name }}</a>
+                        {% endfor %}
+                    </dd>
+                </div>
+            {% endif %}
             <div class="meta-row">
                 <dt>Uploaded</dt>
                 <dd>{{ vault_file.created_at|date:"M j, Y, g:i A" }}</dd>

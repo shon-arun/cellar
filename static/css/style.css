@@ -1334,3 +1334,135 @@ a.page-link:hover {
         text-align: center;
     }
 }
+
+/* Vault breadcrumbs, folders, and tags */
+.vault-breadcrumbs {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-bottom: 0.85rem;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+}
+
+.vault-breadcrumbs a:hover {
+    color: var(--text);
+    text-decoration: underline;
+}
+
+.crumb-sep {
+    opacity: 0.55;
+}
+
+.crumb-current {
+    color: var(--text);
+    font-weight: 500;
+}
+
+.vault-header-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.tag-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-bottom: 1.1rem;
+}
+
+.tag-chip {
+    display: inline-flex;
+    align-items: center;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.tag-chip:hover {
+    color: var(--text);
+    border-color: var(--text-muted);
+}
+
+.tag-chip.is-active {
+    color: var(--accent-fg);
+    background: var(--accent);
+    border-color: var(--accent);
+}
+
+.tag-chip-sm {
+    font-size: 0.72rem;
+    padding: 0.12rem 0.45rem;
+}
+
+.row-tags {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin-top: 0.3rem;
+}
+
+.detail-tags {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+}
+
+.folder-list-panel {
+    margin-bottom: 1rem;
+}
+
+.folder-row-link {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.folder-icon {
+    color: var(--text-muted);
+    flex-shrink: 0;
+}
+
+.folder-owner {
+    font-size: 0.78rem;
+}
+
+.inline-folder-link {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.inline-folder-link:hover {
+    color: var(--text);
+}
+
+.folder-files-note {
+    font-size: 0.875rem;
+    padding: 0.5rem 0.25rem;
+}
+
+@media (max-width: 700px) {
+    .vault-header-actions {
+        width: 100%;
+    }
+
+    .vault-header-actions .btn,
+    .vault-header-actions .inline-form {
+        flex: 1;
+    }
+
+    .vault-header-actions .inline-form .btn {
+        width: 100%;
+    }
+}

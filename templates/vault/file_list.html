@@ -1,17 +1,40 @@
 {% extends "base.html" %}
 
-{% block title %}Vault — cellar{% endblock %}
+{% block title %}{% if current_folder and not is_global_filter %}{{ current_folder.name }} — {% endif %}Vault — cellar{% endblock %}
 
 {% block content %}
 <main class="container">
+    {% if breadcrumbs %}
+        <nav class="vault-breadcrumbs" aria-label="Folder breadcrumb">
+            <a href="{% url 'vault:file_list' %}">Vault</a>
+            {% for crumb in breadcrumbs %}
+                <span class="crumb-sep" aria-hidden="true">/</span>
+                {% if forloop.last %}
+                    <span class="crumb-current" aria-current="page">{{ crumb.name }}</span>
+                {% else %}
+                    <a href="{% url 'vault:file_list' %}?folder={{ crumb.id }}">{{ crumb.name }}</a>
+                {% endif %}
+            {% endfor %}
+        </nav>
+    {% endif %}
+
     <div class="page-header directory-header">
         <div>
-            <h1>Vault</h1>
-            <p class="muted">
-                {% if query %}
-                    {{ page_obj.paginator.count }} result{{ page_obj.paginator.count|pluralize }} for "{{ query }}"
+            <h1>
+                {% if current_folder and not is_global_filter %}
+                    {{ current_folder.name }}
                 {% else %}
-                    {{ page_obj.paginator.count }} encrypted file{{ page_obj.paginator.count|pluralize }}
+                    Vault
+                {% endif %}
+            </h1>
+            <p class="muted">
+                {% if is_global_filter %}
+                    {{ page_obj.paginator.count }} matching file{{ page_obj.paginator.count|pluralize }} across all folders
+                    {% if query %} for "{{ query }}"{% endif %}
+                    {% if active_tag_slug %} tagged #{{ active_tag.name|default:active_tag_slug }}{% endif %}
+                {% else %}
+                    {% if subfolders %}{{ subfolders|length }} folder{{ subfolders|length|pluralize }} &middot; {% endif %}
+                    {{ page_obj.paginator.count }} file{{ page_obj.paginator.count|pluralize }}
                 {% endif %}
                 {% if page_obj.paginator.num_pages > 1 %}
                     &middot; Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
@@ -19,7 +42,33 @@
             </p>
         </div>
 
-        <a href="{% url 'vault:file_upload' %}" class="btn btn-primary">Upload file</a>
+        <div class="vault-header-actions">
+            {% if current_folder and not is_global_filter and can_manage_current_folder %}
+                <a href="{% url 'vault:folder_edit' current_folder.id %}" class="btn btn-ghost">Edit folder</a>
+                <form
+                    action="{% url 'vault:folder_delete' current_folder.id %}"
+                    method="post"
+                    class="inline-form"
+                    data-confirm
+                    data-confirm-title="Delete folder?"
+                    data-confirm-message="Direct subfolders and files in '{{ current_folder.name }}' will be moved up to {% if current_folder.parent %}'{{ current_folder.parent.name }}'{% else %}Vault root{% endif %}. No files will be deleted."
+                    data-confirm-ok="Delete folder"
+                    data-confirm-variant="danger"
+                >
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-danger-ghost">Delete</button>
+                </form>
+            {% endif %}
+
+            <a
+                href="{% url 'vault:folder_create' %}{% if current_folder and not is_global_filter %}?parent={{ current_folder.id }}{% elif visibility != 'all' %}?visibility={{ visibility }}{% endif %}"
+                class="btn btn-ghost"
+            >New folder</a>
+            <a
+                href="{% url 'vault:file_upload' %}{% if current_folder and not is_global_filter %}?folder={{ current_folder.id }}{% endif %}"
+                class="btn btn-primary"
+            >Upload file</a>
+        </div>
     </div>
 
     {% if messages %}
@@ -33,17 +82,17 @@
     <div class="vault-toolbar">
         <div class="filter-tabs" role="tablist" aria-label="Filter by visibility">
             <a
-                href="{% if query %}{% querystring visibility=None page=None %}{% else %}{% url 'vault:file_list' %}{% endif %}"
+                href="{% if query or active_tag_slug %}{% querystring visibility=None folder=None page=None %}{% else %}{% url 'vault:file_list' %}{% endif %}"
                 class="filter-tab{% if visibility == 'all' %} is-active{% endif %}"
                 {% if visibility == 'all' %}aria-current="page"{% endif %}
             >All</a>
             <a
-                href="{% querystring visibility='private' page=None %}"
+                href="{% querystring visibility='private' folder=None page=None %}"
                 class="filter-tab{% if visibility == 'private' %} is-active{% endif %}"
                 {% if visibility == 'private' %}aria-current="page"{% endif %}
             >Private</a>
             <a
-                href="{% querystring visibility='shared' page=None %}"
+                href="{% querystring visibility='shared' folder=None page=None %}"
                 class="filter-tab{% if visibility == 'shared' %} is-active{% endif %}"
                 {% if visibility == 'shared' %}aria-current="page"{% endif %}
             >Shared</a>
@@ -53,39 +102,91 @@
             {% if visibility != 'all' %}
                 <input type="hidden" name="visibility" value="{{ visibility }}">
             {% endif %}
+            {% if active_tag_slug %}
+                <input type="hidden" name="tag" value="{{ active_tag_slug }}">
+            {% endif %}
             <input
                 type="search"
                 name="q"
                 value="{{ query }}"
-                placeholder="Search files..."
+                placeholder="Search all folders..."
                 aria-label="Search vault files"
                 class="search-input"
             >
             <button type="submit" class="btn btn-ghost">Search</button>
             {% if query %}
-                <a
-                    href="{% if visibility != 'all' %}{% querystring q=None page=None %}{% else %}{% url 'vault:file_list' %}{% endif %}"
-                    class="btn btn-ghost"
-                >Clear</a>
+                <a href="{% querystring q=None page=None %}" class="btn btn-ghost">Clear</a>
             {% endif %}
         </form>
     </div>
+
+    {% if available_tags %}
+        <div class="tag-bar" aria-label="Filter by tag">
+            {% for tag in available_tags %}
+                {% if active_tag_slug == tag.slug %}
+                    <a
+                        href="{% querystring tag=None page=None %}"
+                        class="tag-chip is-active"
+                        aria-current="true"
+                    >#{{ tag.name }} &times;</a>
+                {% else %}
+                    <a
+                        href="{% querystring tag=tag.slug folder=None page=None %}"
+                        class="tag-chip"
+                    >#{{ tag.name }}</a>
+                {% endif %}
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    {% if subfolders %}
+        <section class="panel file-list-panel folder-list-panel" aria-label="Folders">
+            <ul class="file-list">
+                {% for folder in subfolders %}
+                    <li class="file-row folder-row">
+                        <a href="{% url 'vault:file_list' %}?folder={{ folder.id }}" class="file-row-main folder-row-link">
+                            <svg class="folder-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>
+                            </svg>
+                            <span class="file-row-name">{{ folder.name }}</span>
+                        </a>
+
+                        <div class="file-row-actions">
+                            <span class="muted mono folder-owner">@{{ folder.owner.username }}</span>
+                            <span class="role-badge">{{ folder.get_visibility_display }}</span>
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+        </section>
+    {% endif %}
 
     {% if page_obj %}
         <section class="panel file-list-panel">
             <ul class="file-list">
                 {% for file in page_obj %}
                     <li class="file-row">
-                        <a href="{% url 'vault:file_detail' file.id %}" class="file-row-main">
-                            <span class="file-row-name">{{ file.original_name }}</span>
+                        <div class="file-row-main">
+                            <a href="{% url 'vault:file_detail' file.id %}" class="file-row-name">{{ file.original_name }}</a>
                             <span class="file-row-meta muted">
                                 <span class="mono">{{ file.size_bytes|filesizeformat }}</span>
                                 &middot;
                                 @{{ file.owner.username }}
                                 &middot;
                                 {{ file.created_at|date:"M j, Y" }}
+                                {% if is_global_filter and file.folder %}
+                                    &middot;
+                                    <a href="{% url 'vault:file_list' %}?folder={{ file.folder.id }}" class="inline-folder-link">{{ file.folder.name }}</a>
+                                {% endif %}
                             </span>
-                        </a>
+                            {% if file.tags.all %}
+                                <div class="row-tags">
+                                    {% for tag in file.tags.all %}
+                                        <a href="{% url 'vault:file_list' %}?tag={{ tag.slug }}" class="tag-chip tag-chip-sm">#{{ tag.name }}</a>
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
+                        </div>
 
                         <div class="file-row-actions">
                             <span class="role-badge">{{ file.get_visibility_display }}</span>
@@ -97,18 +198,23 @@
         </section>
 
         {% include "partials/pagination.html" %}
-    {% else %}
+    {% elif not subfolders %}
         <section class="panel empty-state">
-            {% if query or visibility != 'all' %}
+            {% if is_global_filter or visibility != 'all' %}
                 <p class="muted">
-                    No {% if visibility != 'all' %}{{ visibility }} {% endif %}files matched{% if query %} "{{ query }}"{% endif %}.
+                    No {% if visibility != 'all' %}{{ visibility }} {% endif %}files matched{% if query %} "{{ query }}"{% endif %}{% if active_tag_slug %} tagged #{{ active_tag.name|default:active_tag_slug }}{% endif %}.
                 </p>
                 <a href="{% url 'vault:file_list' %}" class="btn btn-ghost">Show all files</a>
+            {% elif current_folder %}
+                <p class="muted">This folder is empty.</p>
+                <a href="{% url 'vault:file_upload' %}?folder={{ current_folder.id }}" class="btn btn-primary">Upload file here</a>
             {% else %}
                 <p class="muted">No encrypted files in the vault yet.</p>
                 <a href="{% url 'vault:file_upload' %}" class="btn btn-primary">Upload your first file</a>
             {% endif %}
         </section>
+    {% else %}
+        <p class="muted folder-files-note">No files directly in this folder.</p>
     {% endif %}
 </main>
 {% endblock %}
