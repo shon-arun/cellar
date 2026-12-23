@@ -1,11 +1,32 @@
 from django.contrib import admin
+from django.urls import reverse
+from django.utils.html import format_html
 
 from .models import Folder, Tag, VaultFile
 
 
 # Register your models here.
+class StaffReadOnlyAdminMixin:
+    """Give all staff read-only metadata visibility; restrict writes to superusers."""
+
+    def has_module_permission(self, request):
+        return request.user.is_staff
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_staff
+
+    def has_add_permission(self, request):
+        return request.user.is_superuser
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_delete_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+
 @admin.register(Folder)
-class FolderAdmin(admin.ModelAdmin):
+class FolderAdmin(StaffReadOnlyAdminMixin, admin.ModelAdmin):
     list_display = ('name', 'owner', 'visibility', 'parent', 'created_at')
     list_filter = ('visibility',)
     search_fields = ('name', 'owner__username')
@@ -13,14 +34,19 @@ class FolderAdmin(admin.ModelAdmin):
 
 
 @admin.register(Tag)
-class TagAdmin(admin.ModelAdmin):
+class TagAdmin(StaffReadOnlyAdminMixin, admin.ModelAdmin):
     list_display = ('name', 'slug')
     search_fields = ('name', 'slug')
     prepopulated_fields = {'slug': ('name',)}
 
+    def get_prepopulated_fields(self, request, obj=None):
+        if not request.user.is_superuser:
+            return {}
+        return super().get_prepopulated_fields(request, obj)
+
 
 @admin.register(VaultFile)
-class VaultFileAdmin(admin.ModelAdmin):
+class VaultFileAdmin(StaffReadOnlyAdminMixin, admin.ModelAdmin):
     list_display = ('original_name', 'owner', 'visibility', 'folder', 'size_bytes', 'created_at')
     list_filter = ('visibility', 'created_at')
     search_fields = ('original_name', 'description', 'owner__username', 'sha256')
@@ -31,3 +57,21 @@ class VaultFileAdmin(admin.ModelAdmin):
     def has_add_permission(self, request):
         # Files must be uploaded through the vault so an encrypted blob and wrapped DEK exist.
         return False
+
+    def get_readonly_fields(self, request, obj=None):
+        fields = list(super().get_readonly_fields(request, obj))
+        if request.user.is_superuser and obj is not None:
+            fields.append('vault_actions')
+        return tuple(fields)
+
+    @admin.display(description='Vault access')
+    def vault_actions(self, obj):
+        if not obj or not obj.pk:
+            return '—'
+        detail_url = reverse('vault:file_detail', kwargs={'file_id': obj.pk})
+        download_url = reverse('vault:file_download', kwargs={'file_id': obj.pk})
+        return format_html(
+            '<a href="{}">Open in Vault</a> &nbsp;&middot;&nbsp; <a href="{}">Download decrypted</a>',
+            detail_url,
+            download_url,
+        )
