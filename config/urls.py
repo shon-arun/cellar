@@ -36,6 +36,7 @@ urlpatterns = [
         core_views.CellarPasswordChangeView.as_view(),
         name='password_change',
     ),
+    path('vault/', include('vault.urls')),
     path('', include('core.urls')),
 ]
 
