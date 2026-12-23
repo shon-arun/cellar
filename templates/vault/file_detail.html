@@ -6,17 +6,17 @@
 <main class="container">
     {% if breadcrumbs %}
         <nav class="vault-breadcrumbs" aria-label="Folder breadcrumb">
-            <a href="{% url 'vault:file_list' %}">Vault</a>
+            <a href="{% url 'vault:file_list' %}{% if is_other_users_private %}?scope=all{% endif %}">Vault</a>
             {% for crumb in breadcrumbs %}
                 <span class="crumb-sep" aria-hidden="true">/</span>
-                <a href="{% url 'vault:file_list' %}?folder={{ crumb.id }}">{{ crumb.name }}</a>
+                <a href="{% url 'vault:file_list' %}?folder={{ crumb.id }}{% if is_other_users_private %}&amp;scope=all{% endif %}">{{ crumb.name }}</a>
             {% endfor %}
             <span class="crumb-sep" aria-hidden="true">/</span>
             <span class="crumb-current">{{ vault_file.original_name }}</span>
         </nav>
     {% else %}
         <div class="breadcrumb-back">
-            <a href="{% url 'vault:file_list' %}" class="nav-link">&larr; Back to Vault</a>
+            <a href="{% url 'vault:file_list' %}{% if is_other_users_private %}?scope=all{% endif %}" class="nav-link">&larr; Back to Vault</a>
         </div>
     {% endif %}
 
@@ -28,6 +28,11 @@
         {% endfor %}
     {% endif %}
 
+    {% if is_other_users_private %}
+        <div class="scope-banner profile-card" role="status">
+            <span><strong>Superuser access:</strong> this is a private file owned by <span class="mono">@{{ vault_file.owner.username }}</span>.</span>
+        </div>
+    {% endif %}
     <section class="panel profile-card">
         <div class="file-detail-header">
             <div class="file-detail-title">

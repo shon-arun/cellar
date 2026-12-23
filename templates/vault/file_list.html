@@ -6,13 +6,13 @@
 <main class="container">
     {% if breadcrumbs %}
         <nav class="vault-breadcrumbs" aria-label="Folder breadcrumb">
-            <a href="{% url 'vault:file_list' %}">Vault</a>
+            <a href="{% url 'vault:file_list' %}{% if show_all_users %}?scope=all{% endif %}">Vault</a>
             {% for crumb in breadcrumbs %}
                 <span class="crumb-sep" aria-hidden="true">/</span>
                 {% if forloop.last %}
                     <span class="crumb-current" aria-current="page">{{ crumb.name }}</span>
                 {% else %}
-                    <a href="{% url 'vault:file_list' %}?folder={{ crumb.id }}">{{ crumb.name }}</a>
+                    <a href="{% url 'vault:file_list' %}?folder={{ crumb.id }}{% if show_all_users %}&amp;scope=all{% endif %}">{{ crumb.name }}</a>
                 {% endif %}
             {% endfor %}
         </nav>
@@ -80,22 +80,42 @@
     {% endif %}
 
     <div class="vault-toolbar">
-        <div class="filter-tabs" role="tablist" aria-label="Filter by visibility">
-            <a
-                href="{% if query or active_tag_slug %}{% querystring visibility=None folder=None page=None %}{% else %}{% url 'vault:file_list' %}{% endif %}"
-                class="filter-tab{% if visibility == 'all' %} is-active{% endif %}"
-                {% if visibility == 'all' %}aria-current="page"{% endif %}
-            >All</a>
-            <a
-                href="{% querystring visibility='private' folder=None page=None %}"
-                class="filter-tab{% if visibility == 'private' %} is-active{% endif %}"
-                {% if visibility == 'private' %}aria-current="page"{% endif %}
-            >Private</a>
-            <a
-                href="{% querystring visibility='shared' folder=None page=None %}"
-                class="filter-tab{% if visibility == 'shared' %} is-active{% endif %}"
-                {% if visibility == 'shared' %}aria-current="page"{% endif %}
-            >Shared</a>
+        <div class="vault-filters-group">
+            <div class="filter-tabs" role="tablist" aria-label="Filter by visibility">
+                <a
+                    href="{% if query or active_tag_slug or show_all_users %}{% querystring visibility=None folder=None page=None %}{% else %}{% url 'vault:file_list' %}{% endif %}"
+                    class="filter-tab{% if visibility == 'all' %} is-active{% endif %}"
+                    {% if visibility == 'all' %}aria-current="page"{% endif %}
+                >All</a>
+                <a
+                    href="{% querystring visibility='private' folder=None page=None %}"
+                    class="filter-tab{% if visibility == 'private' %} is-active{% endif %}"
+                    {% if visibility == 'private' %}aria-current="page"{% endif %}
+                >Private</a>
+                <a
+                    href="{% querystring visibility='shared' folder=None page=None %}"
+                    class="filter-tab{% if visibility == 'shared' %} is-active{% endif %}"
+                    {% if visibility == 'shared' %}aria-current="page"{% endif %}
+                >Shared</a>
+            </div>
+
+            {% if user.is_superuser %}
+                {% if show_all_users %}
+                    <a
+                        href="{% if query or active_tag_slug or visibility != 'all' %}{% querystring scope=None folder=None page=None %}{% else %}{% url 'vault:file_list' %}{% endif %}"
+                        class="scope-toggle is-active"
+                        aria-pressed="true"
+                        title="Showing all users' files. Click to return to your own + shared files."
+                    >All users</a>
+                {% else %}
+                    <a
+                        href="{% querystring scope='all' page=None %}"
+                        class="scope-toggle"
+                        aria-pressed="false"
+                        title="Include other users' private files and folders (superuser only)."
+                    >All users</a>
+                {% endif %}
+            {% endif %}
         </div>
 
         <form method="get" class="search-bar" role="search">
@@ -104,6 +124,9 @@
             {% endif %}
             {% if active_tag_slug %}
                 <input type="hidden" name="tag" value="{{ active_tag_slug }}">
+            {% endif %}
+            {% if show_all_users %}
+                <input type="hidden" name="scope" value="all">
             {% endif %}
             <input
                 type="search"
@@ -119,6 +142,16 @@
             {% endif %}
         </form>
     </div>
+
+    {% if show_all_users %}
+        <div class="scope-banner" role="status">
+            <span><strong>Superuser scope:</strong> showing private and shared items across all users.</span>
+            <a
+                href="{% if query or active_tag_slug or visibility != 'all' %}{% querystring scope=None folder=None page=None %}{% else %}{% url 'vault:file_list' %}{% endif %}"
+                class="inline-folder-link"
+            >Return to default view</a>
+        </div>
+    {% endif %}
 
     {% if available_tags %}
         <div class="tag-bar" aria-label="Filter by tag">
@@ -144,7 +177,7 @@
             <ul class="file-list">
                 {% for folder in subfolders %}
                     <li class="file-row folder-row">
-                        <a href="{% url 'vault:file_list' %}?folder={{ folder.id }}" class="file-row-main folder-row-link">
+                        <a href="{% url 'vault:file_list' %}?folder={{ folder.id }}{% if show_all_users %}&amp;scope=all{% endif %}" class="file-row-main folder-row-link">
                             <svg class="folder-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>
                             </svg>
@@ -153,7 +186,11 @@
 
                         <div class="file-row-actions">
                             <span class="muted mono folder-owner">@{{ folder.owner.username }}</span>
-                            <span class="role-badge">{{ folder.get_visibility_display }}</span>
+                            {% if folder.visibility == 'private' and folder.owner_id != user.id %}
+                                <span class="role-badge role-badge-other-private">Private &middot; @{{ folder.owner.username }}</span>
+                            {% else %}
+                                <span class="role-badge">{{ folder.get_visibility_display }}</span>
+                            {% endif %}
                         </div>
                     </li>
                 {% endfor %}
@@ -176,20 +213,24 @@
                                 {{ file.created_at|date:"M j, Y" }}
                                 {% if is_global_filter and file.folder %}
                                     &middot;
-                                    <a href="{% url 'vault:file_list' %}?folder={{ file.folder.id }}" class="inline-folder-link">{{ file.folder.name }}</a>
+                                    <a href="{% url 'vault:file_list' %}?folder={{ file.folder.id }}{% if show_all_users %}&amp;scope=all{% endif %}" class="inline-folder-link">{{ file.folder.name }}</a>
                                 {% endif %}
                             </span>
                             {% if file.tags.all %}
                                 <div class="row-tags">
                                     {% for tag in file.tags.all %}
-                                        <a href="{% url 'vault:file_list' %}?tag={{ tag.slug }}" class="tag-chip tag-chip-sm">#{{ tag.name }}</a>
+                                        <a href="{% url 'vault:file_list' %}?tag={{ tag.slug }}{% if show_all_users %}&amp;scope=all{% endif %}" class="tag-chip tag-chip-sm">#{{ tag.name }}</a>
                                     {% endfor %}
                                 </div>
                             {% endif %}
                         </div>
 
                         <div class="file-row-actions">
-                            <span class="role-badge">{{ file.get_visibility_display }}</span>
+                            {% if file.is_private and file.owner_id != user.id %}
+                                <span class="role-badge role-badge-other-private">Private &middot; @{{ file.owner.username }}</span>
+                            {% else %}
+                                <span class="role-badge">{{ file.get_visibility_display }}</span>
+                            {% endif %}
                             <a href="{% url 'vault:file_download' file.id %}" class="btn btn-ghost btn-sm">Download</a>
                         </div>
                     </li>
@@ -204,7 +245,7 @@
                 <p class="muted">
                     No {% if visibility != 'all' %}{{ visibility }} {% endif %}files matched{% if query %} "{{ query }}"{% endif %}{% if active_tag_slug %} tagged #{{ active_tag.name|default:active_tag_slug }}{% endif %}.
                 </p>
-                <a href="{% url 'vault:file_list' %}" class="btn btn-ghost">Show all files</a>
+                <a href="{% url 'vault:file_list' %}{% if show_all_users %}?scope=all{% endif %}" class="btn btn-ghost">Show all files</a>
             {% elif current_folder %}
                 <p class="muted">This folder is empty.</p>
                 <a href="{% url 'vault:file_upload' %}?folder={{ current_folder.id }}" class="btn btn-primary">Upload file here</a>
