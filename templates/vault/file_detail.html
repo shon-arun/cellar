@@ -25,6 +25,9 @@
 
             <div class="file-detail-actions">
                 <a href="{% url 'vault:file_download' vault_file.id %}" class="btn btn-primary">Download</a>
+                {% if can_manage %}
+                    <a href="{% url 'vault:file_edit' vault_file.id %}" class="btn btn-ghost">Edit</a>
+                {% endif %}
             </div>
         </div>
 
@@ -54,6 +57,24 @@
                 <dd class="mono">{{ vault_file.id }}</dd>
             </div>
         </dl>
+        {% if can_manage %}
+            <div class="profile-footer">
+                <span class="muted">Permanently delete this file and its encrypted blob from disk.</span>
+                <form
+                    action="{% url 'vault:file_delete' vault_file.id %}"
+                    method="post"
+                    class="inline-form"
+                    data-confirm
+                    data-confirm-title="Delete file?"
+                    data-confirm-message="This permanently removes '{{ vault_file.original_name }}' from the vault and disk. This can't be undone."
+                    data-confirm-ok="Delete"
+                    data-confirm-variant="danger"
+                >
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-danger-ghost">Delete</button>
+                </form>
+            </div>
+        {% endif %}
     </section>
 </main>
 {% endblock %}
