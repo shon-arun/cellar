@@ -327,7 +327,7 @@ def file_download(request, file_id):
 @login_required
 def file_edit(request, file_id):
     vault_file = get_accessible_file_or_404(request.user, file_id)
-    require_file_manage_permission(request.user, vault_file)
+    require_file_manage_permission(request, vault_file)
 
     if request.method == 'POST':
         form = FileEditForm(
@@ -444,7 +444,7 @@ def folder_create(request):
 @login_required
 def folder_edit(request, folder_id):
     folder = get_accessible_folder_or_404(request.user, folder_id)
-    require_folder_manage_permission(request.user, folder)
+    require_folder_manage_permission(request, folder)
 
     if request.method == 'POST':
         form = FolderForm(request.POST, instance=folder, owner=folder.owner)
