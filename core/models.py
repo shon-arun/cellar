@@ -33,6 +33,7 @@ class AuditAction(models.TextChoices):
     AUTH_LOGIN_FAILED = 'auth.login_failed', 'Failed sign-in'
     AUTH_LOGOUT = 'auth.logout', 'Signed out'
     AUTH_PASSWORD_CHANGED = 'auth.password_changed', 'Changed password'
+    AUTH_ACCESS_DENIED = 'auth.access_denied', 'Admin access denied (403)'
     VAULT_FILE_UPLOAD = 'vault.file_upload', 'Uploaded file'
     VAULT_FILE_DOWNLOAD = 'vault.file_download', 'Downloaded file'
     VAULT_FILE_EDIT = 'vault.file_edit', 'Edited file'

@@ -24,6 +24,7 @@ User = get_user_model()
 AUDIT_LOGS_PER_PAGE = 25
 ALERT_AUDIT_ACTIONS = frozenset({
     AuditAction.AUTH_LOGIN_FAILED,
+    AuditAction.AUTH_ACCESS_DENIED,
     AuditAction.VAULT_ACCESS_DENIED,
 })
 RECENT_FILES_LIMIT = 6
@@ -171,6 +172,13 @@ def _format_audit_details(details: dict) -> list[tuple[str, str]]:
 @login_required
 def audit_log(request):
     if not request.user.is_superuser:
+        log_event(
+            AuditAction.AUTH_ACCESS_DENIED,
+            request=request,
+            target_type='audit_log',
+            target_name='/audit/',
+            details={'path': request.path, 'method': request.method},
+        )
         raise PermissionDenied('Superuser access is required to view the audit log.')
 
     query = request.GET.get('q', '').strip()
