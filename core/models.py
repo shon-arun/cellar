@@ -36,6 +36,7 @@ class AuditAction(models.TextChoices):
     AUTH_ACCESS_DENIED = 'auth.access_denied', 'Admin access denied (403)'
     VAULT_FILE_UPLOAD = 'vault.file_upload', 'Uploaded file'
     VAULT_FILE_DOWNLOAD = 'vault.file_download', 'Downloaded file'
+    VAULT_FILE_PREVIEW = 'vault.file_preview', 'Previewed file'
     VAULT_FILE_EDIT = 'vault.file_edit', 'Edited file'
     VAULT_FILE_TRASH = 'vault.file_trash', 'Moved file to trash'
     VAULT_FILE_RESTORE = 'vault.file_restore', 'Restored file from trash'
