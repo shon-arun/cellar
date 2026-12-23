@@ -156,6 +156,65 @@ class FolderForm(forms.ModelForm):
         return name
 
 
+MIN_PASSPHRASE_LENGTH = 8
+MAX_PASSPHRASE_LENGTH = 256
+
+
+def validate_new_passphrase(
+    form,
+    passphrase: str,
+    confirm: str,
+    *,
+    field_name: str = 'passphrase',
+    confirm_field_name: str = 'passphrase_confirm',
+    required: bool = False,
+) -> str | None:
+    if field_name in form.errors or confirm_field_name in form.errors:
+        return None
+
+    if not passphrase and not confirm:
+        if required:
+            form.add_error(field_name, 'Please enter a passphrase.')
+        return None
+
+    if not passphrase:
+        form.add_error(
+            field_name,
+            'Please enter a passphrase.'
+            if required
+            else 'Enter a passphrase or leave both passphrase fields blank.',
+        )
+        return None
+
+    if not passphrase.strip():
+        form.add_error(field_name, 'Passphrase cannot consist only of spaces.')
+        return None
+
+    if len(passphrase) < MIN_PASSPHRASE_LENGTH:
+        form.add_error(
+            field_name,
+            f'Passphrase must be at least {MIN_PASSPHRASE_LENGTH} characters long.',
+        )
+        return None
+
+    if len(passphrase) > MAX_PASSPHRASE_LENGTH:
+        form.add_error(
+            field_name,
+            f'Passphrase must be {MAX_PASSPHRASE_LENGTH} characters or fewer.',
+        )
+        return None
+
+    if not confirm:
+        form.add_error(confirm_field_name, 'Please confirm the passphrase.')
+        return None
+
+    if passphrase != confirm:
+        form.add_error(confirm_field_name, 'Passphrases do not match.')
+        return None
+
+    return passphrase
+
+
 class FileUploadForm(forms.Form):
     file = forms.FileField(label='File')
     visibility = forms.ChoiceField(
@@ -178,6 +237,30 @@ class FileUploadForm(forms.Form):
             attrs={
                 'rows': 3,
                 'placeholder': 'Optional notes about this file...',
+            }
+        ),
+    )
+    passphrase = forms.CharField(
+        required=False,
+        max_length=MAX_PASSPHRASE_LENGTH,
+        strip=False,
+        label='Passphrase (optional)',
+        widget=forms.PasswordInput(
+            attrs={
+                'autocomplete': 'new-password',
+                'placeholder': 'Leave blank for standard encryption',
+            }
+        ),
+    )
+    passphrase_confirm = forms.CharField(
+        required=False,
+        max_length=MAX_PASSPHRASE_LENGTH,
+        strip=False,
+        label='Confirm passphrase',
+        widget=forms.PasswordInput(
+            attrs={
+                'autocomplete': 'new-password',
+                'placeholder': 'Re-enter passphrase',
             }
         ),
     )
@@ -205,6 +288,13 @@ class FileUploadForm(forms.Form):
                     'folder',
                     'Private files can only be placed in your own private folders.',
                 )
+
+        cleaned_data['passphrase'] = validate_new_passphrase(
+            self,
+            cleaned_data.get('passphrase') or '',
+            cleaned_data.get('passphrase_confirm') or '',
+            required=False,
+        )
         return cleaned_data
 
 

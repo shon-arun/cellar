@@ -376,8 +376,13 @@ def file_upload(request):
         if form.is_valid():
             uploaded_file = form.cleaned_data['file']
             tag_pairs = form.cleaned_data['tags_input']
+            passphrase = form.cleaned_data['passphrase']
             file_uuid = uuid.uuid4()
-            blob = encrypt_stream_to_file(uploaded_file, file_uuid)
+            blob = encrypt_stream_to_file(
+                uploaded_file,
+                file_uuid,
+                passphrase=passphrase,
+            )
 
             try:
                 with transaction.atomic():
@@ -392,6 +397,7 @@ def file_upload(request):
                         wrapped_dek=blob.wrapped_dek,
                         dek_nonce=blob.dek_nonce,
                         key_version=blob.key_version,
+                        is_passphrase_locked=blob.is_passphrase_locked,
                         sha256=blob.sha256,
                     )
                     if tag_pairs:
@@ -400,21 +406,31 @@ def file_upload(request):
                 delete_vault_file(file_uuid)
                 raise
 
+            upload_details = {
+                'visibility': vault_file.visibility,
+                'size_bytes': vault_file.size_bytes,
+                'folder': vault_file.folder.name if vault_file.folder else None,
+            }
+            if vault_file.is_passphrase_locked:
+                upload_details['passphrase_locked'] = True
+
             log_event(
                 AuditAction.VAULT_FILE_UPLOAD,
                 request=request,
                 target_type='file',
                 target_id=vault_file.id,
                 target_name=vault_file.original_name,
-                details={
-                    'visibility': vault_file.visibility,
-                    'size_bytes': vault_file.size_bytes,
-                    'folder': vault_file.folder.name if vault_file.folder else None,
-                },
+                details=upload_details,
             )
             detail_url = reverse('vault:file_detail', kwargs={'file_id': vault_file.id})
             if not is_batch:
-                messages.success(request, f'Uploaded "{vault_file.original_name}".')
+                if vault_file.is_passphrase_locked:
+                    messages.success(
+                        request,
+                        f'Uploaded "{vault_file.original_name}" (passphrase-locked).',
+                    )
+                else:
+                    messages.success(request, f'Uploaded "{vault_file.original_name}".')
             if is_xhr:
                 return JsonResponse({
                     'file_id': str(vault_file.id),
