@@ -7,9 +7,10 @@ from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
 
 from .crypto import delete_vault_file, encrypt_stream_to_file, open_decrypted_stream
-from .forms import FileUploadForm
+from .forms import FileEditForm, FileUploadForm
 from .models import VaultFile, Visibility
 
 # Create your views here.
@@ -119,3 +120,38 @@ def file_download(request, file_id):
     response['X-Content-Type-Options'] = 'nosniff'
     response['Cache-Control'] = 'private, no-store'
     return response
+
+@login_required
+def file_edit(request, file_id):
+    vault_file = get_accessible_file_or_404(request.user, file_id)
+    require_file_manage_permission(request.user, vault_file)
+
+    if request.method == 'POST':
+        form = FileEditForm(request.POST, instance=vault_file)
+        if form.is_valid():
+            updated = form.save(commit=False)
+            if updated.folder_id and updated.folder.visibility != updated.visibility:
+                updated.folder = None
+            updated.save()
+            messages.success(request, f'Updated "{updated.original_name}".')
+            return redirect('vault:file_detail', file_id=updated.id)
+    else:
+        form = FileEditForm(instance=vault_file)
+
+    context = {
+        'form': form,
+        'vault_file': vault_file,
+    }
+    return render(request, 'vault/file_edit.html', context)
+
+
+@login_required
+@require_POST
+def file_delete(request, file_id):
+    vault_file = get_accessible_file_or_404(request.user, file_id)
+    require_file_manage_permission(request.user, vault_file)
+
+    name = vault_file.original_name
+    vault_file.delete()
+    messages.success(request, f'Deleted "{name}".')
+    return redirect('vault:file_list')
