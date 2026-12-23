@@ -23,6 +23,9 @@ from .forms import (
 )
 from .models import Folder, Tag, VaultFile, Visibility
 
+from core.audit import log_event
+from core.models import AuditAction
+
 # Create your views here.
 FILES_PER_PAGE = 20
 
@@ -76,8 +79,16 @@ def can_manage_file(user, vault_file) -> bool:
     return user.is_superuser or vault_file.owner_id == user.id
 
 
-def require_file_manage_permission(user, vault_file) -> None:
-    if not can_manage_file(user, vault_file):
+def require_file_manage_permission(request, vault_file) -> None:
+    if not can_manage_file(request.user, vault_file):
+        log_event(
+            AuditAction.VAULT_ACCESS_DENIED,
+            request=request,
+            target_type='file',
+            target_id=vault_file.id,
+            target_name=vault_file.original_name,
+            details={'path': request.path, 'method': request.method},
+        )
         raise PermissionDenied("You don't have permission to modify this file.")
 
 
@@ -85,8 +96,16 @@ def can_manage_folder(user, folder) -> bool:
     return user.is_superuser or folder.owner_id == user.id
 
 
-def require_folder_manage_permission(user, folder) -> None:
-    if not can_manage_folder(user, folder):
+def require_folder_manage_permission(request, folder) -> None:
+    if not can_manage_folder(request.user, folder):
+        log_event(
+            AuditAction.VAULT_ACCESS_DENIED,
+            request=request,
+            target_type='folder',
+            target_id=folder.id,
+            target_name=folder.name,
+            details={'path': request.path, 'method': request.method},
+        )
         raise PermissionDenied("You don't have permission to modify this folder.")
 
 
@@ -215,6 +234,18 @@ def file_upload(request):
                 delete_vault_file(file_uuid)
                 raise
 
+            log_event(
+                AuditAction.VAULT_FILE_UPLOAD,
+                request=request,
+                target_type='file',
+                target_id=vault_file.id,
+                target_name=vault_file.original_name,
+                details={
+                    'visibility': vault_file.visibility,
+                    'size_bytes': vault_file.size_bytes,
+                    'folder': vault_file.folder.name if vault_file.folder else None,
+                },
+            )
             messages.success(request, f'Uploaded "{vault_file.original_name}".')
             detail_url = reverse('vault:file_detail', kwargs={'file_id': vault_file.id})
             if is_xhr:
@@ -269,6 +300,18 @@ def file_download(request, file_id):
     except FileNotFoundError as exc:
         raise Http404('Encrypted file payload is missing.') from exc
 
+    log_event(
+        AuditAction.VAULT_FILE_DOWNLOAD,
+        request=request,
+        target_type='file',
+        target_id=vault_file.id,
+        target_name=vault_file.original_name,
+        details={
+            'owner': vault_file.owner.username,
+            'visibility': vault_file.visibility,
+            'size_bytes': vault_file.size_bytes,
+        },
+    )
     response = FileResponse(
         stream,
         as_attachment=True,
@@ -296,6 +339,17 @@ def file_edit(request, file_id):
             with transaction.atomic():
                 updated = form.save()
                 updated.tags.set(get_or_create_tags(form.cleaned_data['tags_input']))
+            log_event(
+                AuditAction.VAULT_FILE_EDIT,
+                request=request,
+                target_type='file',
+                target_id=updated.id,
+                target_name=updated.original_name,
+                details={
+                    'changed_fields': list(form.changed_data),
+                    'visibility': updated.visibility,
+                },
+            )
             if form.auto_moved_to_root:
                 messages.success(
                     request,
@@ -318,11 +372,27 @@ def file_edit(request, file_id):
 @require_POST
 def file_delete(request, file_id):
     vault_file = get_accessible_file_or_404(request.user, file_id)
-    require_file_manage_permission(request.user, vault_file)
+    require_file_manage_permission(request, vault_file)
 
+    file_id_snapshot = vault_file.id
     name = vault_file.original_name
+    owner_username = vault_file.owner.username
+    visibility = vault_file.visibility
     folder_id = vault_file.folder_id
     vault_file.delete()
+
+    log_event(
+        AuditAction.VAULT_FILE_DELETE,
+        request=request,
+        target_type='file',
+        target_id=file_id_snapshot,
+        target_name=name,
+        details={
+            'owner': owner_username,
+            'visibility': visibility,
+        },
+    )
+
     messages.success(request, f'Deleted "{name}".')
     return redirect(_vault_folder_url(folder_id))
 
@@ -334,6 +404,17 @@ def folder_create(request):
         form = FolderForm(request.POST, instance=folder, owner=request.user)
         if form.is_valid():
             created = form.save()
+            log_event(
+                AuditAction.VAULT_FOLDER_CREATE,
+                request=request,
+                target_type='folder',
+                target_id=created.id,
+                target_name=created.name,
+                details={
+                    'visibility': created.visibility,
+                    'parent': created.parent.name if created.parent else None,
+                },
+            )
             messages.success(request, f'Created folder "{created.name}".')
             return redirect(_vault_folder_url(created.id))
     else:
@@ -369,6 +450,17 @@ def folder_edit(request, folder_id):
         form = FolderForm(request.POST, instance=folder, owner=folder.owner)
         if form.is_valid():
             updated = form.save()
+            log_event(
+                AuditAction.VAULT_FOLDER_EDIT,
+                request=request,
+                target_type='folder',
+                target_id=updated.id,
+                target_name=updated.name,
+                details={
+                    'changed_fields': list(form.changed_data),
+                    'parent': updated.parent.name if updated.parent else None,
+                },
+            )
             messages.success(request, f'Updated folder "{updated.name}".')
             return redirect(_vault_folder_url(updated.id))
     else:
@@ -387,11 +479,27 @@ def folder_edit(request, folder_id):
 @require_POST
 def folder_delete(request, folder_id):
     folder = get_accessible_folder_or_404(request.user, folder_id)
-    require_folder_manage_permission(request.user, folder)
+    require_folder_manage_permission(request, folder)
 
+    folder_id_snapshot = folder.id
     name = folder.name
+    owner_username = folder.owner.username
+    visibility = folder.visibility
     parent_id = folder.parent_id
     folder.delete_and_reparent()
+
+    log_event(
+        AuditAction.VAULT_FOLDER_DELETE,
+        request=request,
+        target_type='folder',
+        target_id=folder_id_snapshot,
+        target_name=name,
+        details={
+            'owner': owner_username,
+            'visibility': visibility,
+        },
+    )
+
     messages.success(
         request,
         f'Deleted folder "{name}". Its subfolders and files were moved up one level.',
