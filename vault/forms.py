@@ -363,3 +363,129 @@ class FileEditForm(forms.ModelForm):
             self.auto_moved_to_root = True
 
         return cleaned_data
+
+class FileUnlockForm(forms.Form):
+    passphrase = forms.CharField(
+        required=True,
+        max_length=MAX_PASSPHRASE_LENGTH,
+        strip=False,
+        label='Passphrase',
+        error_messages={'required': 'Please enter the passphrase.'},
+        widget=forms.PasswordInput(
+            attrs={
+                'autocomplete': 'current-password',
+                'placeholder': 'Enter file passphrase',
+            }
+        ),
+    )
+
+
+class FilePassphraseLockForm(forms.Form):
+    new_passphrase = forms.CharField(
+        required=False,
+        max_length=MAX_PASSPHRASE_LENGTH,
+        strip=False,
+        label='Passphrase',
+        widget=forms.PasswordInput(
+            attrs={
+                'autocomplete': 'new-password',
+                'placeholder': 'At least 8 characters',
+                'required': True,
+            }
+        ),
+    )
+    new_passphrase_confirm = forms.CharField(
+        required=False,
+        max_length=MAX_PASSPHRASE_LENGTH,
+        strip=False,
+        label='Confirm passphrase',
+        widget=forms.PasswordInput(
+            attrs={
+                'autocomplete': 'new-password',
+                'placeholder': 'Re-enter passphrase',
+                'required': True,
+            }
+        ),
+    )
+
+    def clean(self):
+        cleaned_data = super().clean()
+        cleaned_data['new_passphrase'] = validate_new_passphrase(
+            self,
+            cleaned_data.get('new_passphrase') or '',
+            cleaned_data.get('new_passphrase_confirm') or '',
+            field_name='new_passphrase',
+            confirm_field_name='new_passphrase_confirm',
+            required=True,
+        )
+        return cleaned_data
+
+
+class FilePassphraseChangeForm(forms.Form):
+    current_passphrase = forms.CharField(
+        required=True,
+        max_length=MAX_PASSPHRASE_LENGTH,
+        strip=False,
+        label='Current passphrase',
+        error_messages={'required': 'Please enter the current passphrase.'},
+        widget=forms.PasswordInput(
+            attrs={
+                'autocomplete': 'current-password',
+                'placeholder': 'Current passphrase',
+            }
+        ),
+    )
+    new_passphrase = forms.CharField(
+        required=False,
+        max_length=MAX_PASSPHRASE_LENGTH,
+        strip=False,
+        label='New passphrase',
+        widget=forms.PasswordInput(
+            attrs={
+                'autocomplete': 'new-password',
+                'placeholder': 'At least 8 characters',
+                'required': True,
+            }
+        ),
+    )
+    new_passphrase_confirm = forms.CharField(
+        required=False,
+        max_length=MAX_PASSPHRASE_LENGTH,
+        strip=False,
+        label='Confirm new passphrase',
+        widget=forms.PasswordInput(
+            attrs={
+                'autocomplete': 'new-password',
+                'placeholder': 'Re-enter new passphrase',
+                'required': True,
+            }
+        ),
+    )
+
+    def clean(self):
+        cleaned_data = super().clean()
+        cleaned_data['new_passphrase'] = validate_new_passphrase(
+            self,
+            cleaned_data.get('new_passphrase') or '',
+            cleaned_data.get('new_passphrase_confirm') or '',
+            field_name='new_passphrase',
+            confirm_field_name='new_passphrase_confirm',
+            required=True,
+        )
+        return cleaned_data
+
+
+class FilePassphraseRemoveForm(forms.Form):
+    current_passphrase = forms.CharField(
+        required=True,
+        max_length=MAX_PASSPHRASE_LENGTH,
+        strip=False,
+        label='Current passphrase',
+        error_messages={'required': 'Please enter the current passphrase.'},
+        widget=forms.PasswordInput(
+            attrs={
+                'autocomplete': 'current-password',
+                'placeholder': 'Current passphrase',
+            }
+        ),
+    )

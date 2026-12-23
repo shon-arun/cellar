@@ -16,9 +16,21 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from .crypto import delete_vault_file, encrypt_stream_to_file, open_decrypted_stream
+from .crypto import (
+    VaultPassphraseError,
+    change_wrapped_dek_passphrase,
+    delete_vault_file,
+    encrypt_stream_to_file,
+    lock_wrapped_dek,
+    open_decrypted_stream,
+    unlock_wrapped_dek,
+)
 from .forms import (
     FileEditForm,
+    FilePassphraseChangeForm,
+    FilePassphraseLockForm,
+    FilePassphraseRemoveForm,
+    FileUnlockForm,
     FileUploadForm,
     FolderForm,
     get_assignable_folders_queryset,
@@ -488,6 +500,7 @@ def file_detail(request, file_id):
             vault_file.is_private and vault_file.owner_id != request.user.id
         ),
         'trash_retention_days': get_trash_retention_days(),
+        'unlock_form': FileUnlockForm() if vault_file.is_passphrase_locked else None,
     }
     return render(request, 'vault/file_detail.html', context)
 
@@ -495,6 +508,74 @@ def file_detail(request, file_id):
 @login_required
 def file_download(request, file_id):
     vault_file = get_accessible_file_or_404(request.user, file_id)
+
+    if vault_file.is_passphrase_locked:
+        if request.method == 'POST':
+            form = FileUnlockForm(request.POST)
+            if form.is_valid():
+                try:
+                    stream = open_decrypted_stream(
+                        vault_file.id,
+                        bytes(vault_file.wrapped_dek),
+                        bytes(vault_file.dek_nonce),
+                        passphrase=form.cleaned_data['passphrase'],
+                    )
+                except VaultPassphraseError:
+                    log_event(
+                        AuditAction.VAULT_FILE_UNLOCK_FAILED,
+                        request=request,
+                        target_type='file',
+                        target_id=vault_file.id,
+                        target_name=vault_file.original_name,
+                        details={
+                            'owner': vault_file.owner.username,
+                            'visibility': vault_file.visibility,
+                            'context': 'download',
+                        },
+                    )
+                    form.add_error('passphrase', 'Incorrect passphrase.')
+                except FileNotFoundError as exc:
+                    raise Http404('Encrypted file payload is missing.') from exc
+                else:
+                    log_event(
+                        AuditAction.VAULT_FILE_DOWNLOAD,
+                        request=request,
+                        target_type='file',
+                        target_id=vault_file.id,
+                        target_name=vault_file.original_name,
+                        details={
+                            'owner': vault_file.owner.username,
+                            'visibility': vault_file.visibility,
+                            'size_bytes': vault_file.size_bytes,
+                            'passphrase_locked': True,
+                        },
+                    )
+                    response = FileResponse(
+                        stream,
+                        as_attachment=True,
+                        filename=vault_file.original_name,
+                        content_type='application/octet-stream',
+                    )
+                    response['Content-Length'] = str(vault_file.size_bytes)
+                    response['X-Content-Type-Options'] = 'nosniff'
+                    response['Cache-Control'] = 'private, no-store'
+                    return response
+        else:
+            form = FileUnlockForm()
+
+        breadcrumbs = vault_file.folder.get_ancestors() if vault_file.folder else []
+        context = {
+            'form': form,
+            'vault_file': vault_file,
+            'breadcrumbs': breadcrumbs,
+            'can_manage': can_manage_file(request.user, vault_file),
+            'is_other_users_private': (
+                vault_file.is_private and vault_file.owner_id != request.user.id
+            ),
+        }
+        response = render(request, 'vault/file_unlock.html', context)
+        response['Cache-Control'] = 'private, no-store'
+        return response
 
     try:
         stream = open_decrypted_stream(
@@ -571,6 +652,222 @@ def file_edit(request, file_id):
         'vault_file': vault_file,
     }
     return render(request, 'vault/file_edit.html', context)
+
+@login_required
+def file_passphrase(request, file_id):
+    vault_file = get_accessible_file_or_404(request.user, file_id)
+    require_file_manage_permission(request, vault_file)
+
+    lock_form = None
+    change_form = None
+    remove_form = None
+
+    if not vault_file.is_passphrase_locked:
+        if request.method == 'POST':
+            lock_form = FilePassphraseLockForm(request.POST)
+            if lock_form.is_valid():
+                wrapped_dek, dek_nonce = lock_wrapped_dek(
+                    bytes(vault_file.wrapped_dek),
+                    bytes(vault_file.dek_nonce),
+                    vault_file.id,
+                    lock_form.cleaned_data['new_passphrase'],
+                )
+                with transaction.atomic():
+                    updated = VaultFile.objects.filter(
+                        pk=vault_file.id,
+                        trashed_at__isnull=True,
+                        is_passphrase_locked=False,
+                    ).update(
+                        wrapped_dek=wrapped_dek,
+                        dek_nonce=dek_nonce,
+                        is_passphrase_locked=True,
+                        updated_at=timezone.now(),
+                    )
+                    if updated:
+                        log_event(
+                            AuditAction.VAULT_FILE_LOCK_CHANGED,
+                            request=request,
+                            target_type='file',
+                            target_id=vault_file.id,
+                            target_name=vault_file.original_name,
+                            details={
+                                'operation': 'lock',
+                                'owner': vault_file.owner.username,
+                                'visibility': vault_file.visibility,
+                            },
+                        )
+                if not updated:
+                    messages.error(
+                        request,
+                        'File lock state changed while saving. Please review and try again.',
+                    )
+                    return redirect('vault:file_passphrase', file_id=vault_file.id)
+
+                messages.success(
+                    request,
+                    f'Passphrase lock enabled for "{vault_file.original_name}".',
+                )
+                return redirect('vault:file_detail', file_id=vault_file.id)
+        else:
+            lock_form = FilePassphraseLockForm()
+    else:
+        change_form = FilePassphraseChangeForm(auto_id='id_change_%s')
+        remove_form = FilePassphraseRemoveForm(auto_id='id_remove_%s')
+
+        if request.method == 'POST':
+            action = request.POST.get('action', '').strip().lower()
+
+            if action == 'change':
+                change_form = FilePassphraseChangeForm(
+                    request.POST,
+                    auto_id='id_change_%s',
+                )
+                if change_form.is_valid():
+                    try:
+                        wrapped_dek, dek_nonce = change_wrapped_dek_passphrase(
+                            bytes(vault_file.wrapped_dek),
+                            bytes(vault_file.dek_nonce),
+                            vault_file.id,
+                            change_form.cleaned_data['current_passphrase'],
+                            change_form.cleaned_data['new_passphrase'],
+                        )
+                    except VaultPassphraseError:
+                        log_event(
+                            AuditAction.VAULT_FILE_UNLOCK_FAILED,
+                            request=request,
+                            target_type='file',
+                            target_id=vault_file.id,
+                            target_name=vault_file.original_name,
+                            details={
+                                'owner': vault_file.owner.username,
+                                'visibility': vault_file.visibility,
+                                'context': 'passphrase_change',
+                            },
+                        )
+                        change_form.add_error(
+                            'current_passphrase',
+                            'Current passphrase is incorrect.',
+                        )
+                    else:
+                        with transaction.atomic():
+                            updated = VaultFile.objects.filter(
+                                pk=vault_file.id,
+                                trashed_at__isnull=True,
+                                is_passphrase_locked=True,
+                            ).update(
+                                wrapped_dek=wrapped_dek,
+                                dek_nonce=dek_nonce,
+                                updated_at=timezone.now(),
+                            )
+                            if updated:
+                                log_event(
+                                    AuditAction.VAULT_FILE_LOCK_CHANGED,
+                                    request=request,
+                                    target_type='file',
+                                    target_id=vault_file.id,
+                                    target_name=vault_file.original_name,
+                                    details={
+                                        'operation': 'change',
+                                        'owner': vault_file.owner.username,
+                                        'visibility': vault_file.visibility,
+                                    },
+                                )
+                        if not updated:
+                            messages.error(
+                                request,
+                                'File lock state changed while saving. Please review and try again.',
+                            )
+                            return redirect('vault:file_passphrase', file_id=vault_file.id)
+
+                        messages.success(
+                            request,
+                            f'Updated passphrase for "{vault_file.original_name}".',
+                        )
+                        return redirect('vault:file_detail', file_id=vault_file.id)
+
+            elif action == 'remove':
+                remove_form = FilePassphraseRemoveForm(
+                    request.POST,
+                    auto_id='id_remove_%s',
+                )
+                if remove_form.is_valid():
+                    try:
+                        wrapped_dek, dek_nonce = unlock_wrapped_dek(
+                            bytes(vault_file.wrapped_dek),
+                            bytes(vault_file.dek_nonce),
+                            vault_file.id,
+                            remove_form.cleaned_data['current_passphrase'],
+                        )
+                    except VaultPassphraseError:
+                        log_event(
+                            AuditAction.VAULT_FILE_UNLOCK_FAILED,
+                            request=request,
+                            target_type='file',
+                            target_id=vault_file.id,
+                            target_name=vault_file.original_name,
+                            details={
+                                'owner': vault_file.owner.username,
+                                'visibility': vault_file.visibility,
+                                'context': 'passphrase_remove',
+                            },
+                        )
+                        remove_form.add_error(
+                            'current_passphrase',
+                            'Current passphrase is incorrect.',
+                        )
+                    else:
+                        with transaction.atomic():
+                            updated = VaultFile.objects.filter(
+                                pk=vault_file.id,
+                                trashed_at__isnull=True,
+                                is_passphrase_locked=True,
+                            ).update(
+                                wrapped_dek=wrapped_dek,
+                                dek_nonce=dek_nonce,
+                                is_passphrase_locked=False,
+                                updated_at=timezone.now(),
+                            )
+                            if updated:
+                                log_event(
+                                    AuditAction.VAULT_FILE_LOCK_CHANGED,
+                                    request=request,
+                                    target_type='file',
+                                    target_id=vault_file.id,
+                                    target_name=vault_file.original_name,
+                                    details={
+                                        'operation': 'remove',
+                                        'owner': vault_file.owner.username,
+                                        'visibility': vault_file.visibility,
+                                    },
+                                )
+                        if not updated:
+                            messages.error(
+                                request,
+                                'File lock state changed while saving. Please review and try again.',
+                            )
+                            return redirect('vault:file_passphrase', file_id=vault_file.id)
+
+                        messages.success(
+                            request,
+                            f'Removed passphrase lock from "{vault_file.original_name}".',
+                        )
+                        return redirect('vault:file_detail', file_id=vault_file.id)
+            else:
+                messages.error(request, 'Invalid passphrase action.')
+                return redirect('vault:file_passphrase', file_id=vault_file.id)
+
+    context = {
+        'vault_file': vault_file,
+        'lock_form': lock_form,
+        'change_form': change_form,
+        'remove_form': remove_form,
+        'is_other_users_private': (
+            vault_file.is_private and vault_file.owner_id != request.user.id
+        ),
+    }
+    response = render(request, 'vault/file_passphrase.html', context)
+    response['Cache-Control'] = 'private, no-store'
+    return response
 
 
 @login_required
