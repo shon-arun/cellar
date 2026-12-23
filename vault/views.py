@@ -7,7 +7,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Q, Sum
 from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -22,7 +22,14 @@ from .forms import (
     get_assignable_folders_queryset,
     get_or_create_tags,
 )
-from .models import Folder, Tag, VaultFile, Visibility, get_trash_retention_days
+from .models import (
+    Folder,
+    Tag,
+    VaultFile,
+    Visibility,
+    get_trash_cutoff,
+    get_trash_retention_days,
+)
 
 from core.audit import log_event
 from core.models import AuditAction
@@ -79,6 +86,35 @@ def _trash_url(*, scope_all: bool = False) -> str:
     base = reverse('vault:trash_list')
     if scope_all:
         return f'{base}?scope=all'
+    return base
+
+def can_access_purge_queue(user) -> bool:
+    return user.is_staff or user.is_superuser
+
+
+def require_purge_queue_permission(request) -> None:
+    if not can_access_purge_queue(request.user):
+        log_event(
+            AuditAction.VAULT_ACCESS_DENIED,
+            request=request,
+            target_type='purge_queue',
+            target_name='/vault/purge/',
+            details={'path': request.path, 'method': request.method},
+        )
+        raise PermissionDenied('Staff access is required to manage the purge queue.')
+
+
+def get_purge_due_count() -> int:
+    return VaultFile.objects.filter(
+        trashed_at__isnull=False,
+        trashed_at__lte=get_trash_cutoff(),
+    ).count()
+
+
+def _purge_queue_url(status: str = 'all') -> str:
+    base = reverse('vault:purge_queue')
+    if status in ('due', 'pending'):
+        return f'{base}?{urlencode({"status": status})}'
     return base
 
 
@@ -234,6 +270,8 @@ def file_list(request):
         'active_tag_slug': tag_slug,
         'active_tag': active_tag,
         'trash_count': get_trashed_files_queryset(request.user).count(),
+        'can_access_purge': can_access_purge_queue(request.user),
+        'purge_due_count': get_purge_due_count() if can_access_purge_queue(request.user) else 0,
     }
     return render(request, 'vault/file_list.html', context)
 
@@ -581,6 +619,8 @@ def trash_list(request):
         'show_all_users': show_all_users,
         'own_trash_count': own_trash_count,
         'retention_days': get_trash_retention_days(),
+        'can_access_purge': can_access_purge_queue(request.user),
+        'purge_due_count': get_purge_due_count() if can_access_purge_queue(request.user) else 0,
     }
     return render(request, 'vault/trash_list.html', context)
 
@@ -697,3 +737,152 @@ def trash_empty(request):
         f'Permanently deleted {count} file{"s" if count != 1 else ""} from your trash.',
     )
     return redirect(_trash_url(scope_all=scope_all))
+
+@login_required
+def purge_queue(request):
+    require_purge_queue_permission(request)
+
+    query = request.GET.get('q', '').strip()
+    status = request.GET.get('status', 'all').strip().lower()
+    if status not in ('all', 'due', 'pending'):
+        status = 'all'
+
+    cutoff = get_trash_cutoff()
+    all_trashed = VaultFile.objects.filter(trashed_at__isnull=False)
+
+    stats = all_trashed.aggregate(
+        due_count=Count('id', filter=Q(trashed_at__lte=cutoff)),
+        due_size=Sum('size_bytes', filter=Q(trashed_at__lte=cutoff)),
+        pending_count=Count('id', filter=Q(trashed_at__gt=cutoff)),
+        pending_size=Sum('size_bytes', filter=Q(trashed_at__gt=cutoff)),
+    )
+
+    files = all_trashed.select_related('owner', 'folder', 'trashed_by').order_by('trashed_at')
+
+    if status == 'due':
+        files = files.filter(trashed_at__lte=cutoff)
+    elif status == 'pending':
+        files = files.filter(trashed_at__gt=cutoff)
+
+    if query:
+        files = files.filter(
+            Q(original_name__icontains=query)
+            | Q(description__icontains=query)
+            | Q(owner__username__icontains=query)
+        )
+
+    paginator = Paginator(files, FILES_PER_PAGE)
+    page_obj = paginator.get_page(request.GET.get('page'))
+    page_range = list(
+        paginator.get_elided_page_range(page_obj.number, on_each_side=1, on_ends=1)
+    )
+
+    for entry in page_obj.object_list:
+        entry.is_due_now = entry.trashed_at <= cutoff
+
+    context = {
+        'page_obj': page_obj,
+        'page_range': page_range,
+        'query': query,
+        'status': status,
+        'due_count': stats['due_count'] or 0,
+        'due_size': stats['due_size'] or 0,
+        'pending_count': stats['pending_count'] or 0,
+        'pending_size': stats['pending_size'] or 0,
+        'retention_days': get_trash_retention_days(),
+    }
+    return render(request, 'vault/purge_queue.html', context)
+
+
+@login_required
+@require_POST
+def purge_file(request, file_id):
+    require_purge_queue_permission(request)
+
+    status = request.POST.get('status', 'all').strip().lower()
+    vault_file = get_object_or_404(
+        VaultFile.objects.filter(trashed_at__isnull=False).select_related('owner', 'trashed_by'),
+        pk=file_id,
+    )
+
+    file_id_snapshot = vault_file.id
+    name = vault_file.original_name
+    owner_username = vault_file.owner.username
+    visibility = vault_file.visibility
+    size_bytes = vault_file.size_bytes
+    was_due = vault_file.is_purge_due
+
+    vault_file.delete()
+
+    log_event(
+        AuditAction.VAULT_FILE_DELETE,
+        request=request,
+        target_type='file',
+        target_id=file_id_snapshot,
+        target_name=name,
+        details={
+            'owner': owner_username,
+            'visibility': visibility,
+            'size_bytes': size_bytes,
+            'source': 'staff_purge',
+            'early_delete': not was_due,
+        },
+    )
+
+    messages.success(request, f'Purged "{name}" permanently from disk.')
+    return redirect(_purge_queue_url(status))
+
+
+@login_required
+@require_POST
+def purge_expired(request):
+    require_purge_queue_permission(request)
+
+    status = request.POST.get('status', 'all').strip().lower()
+    cutoff = get_trash_cutoff()
+
+    with transaction.atomic():
+        expired_qs = VaultFile.objects.filter(
+            trashed_at__isnull=False,
+            trashed_at__lte=cutoff,
+        ).select_related('owner')
+
+        items = [
+            (
+                item.id,
+                item.original_name,
+                item.owner.username,
+                item.visibility,
+                item.size_bytes,
+            )
+            for item in expired_qs
+        ]
+        if not items:
+            messages.info(request, 'No expired files are ready to purge.')
+            return redirect(_purge_queue_url(status))
+
+        file_ids = [item[0] for item in items]
+        VaultFile.objects.filter(pk__in=file_ids).delete()
+
+        for file_id, name, owner_username, visibility, size_bytes in items:
+            log_event(
+                AuditAction.VAULT_FILE_DELETE,
+                request=request,
+                target_type='file',
+                target_id=file_id,
+                target_name=name,
+                details={
+                    'owner': owner_username,
+                    'visibility': visibility,
+                    'size_bytes': size_bytes,
+                    'source': 'staff_purge_expired',
+                    'early_delete': False,
+                },
+            )
+
+    count = len(items)
+    messages.success(
+        request,
+        f'Purged {count} expired file{"s" if count != 1 else ""} permanently from disk.',
+    )
+    return redirect(_purge_queue_url(status))
