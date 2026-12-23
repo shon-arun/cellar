@@ -47,10 +47,31 @@ class TagAdmin(StaffReadOnlyAdminMixin, admin.ModelAdmin):
 
 @admin.register(VaultFile)
 class VaultFileAdmin(StaffReadOnlyAdminMixin, admin.ModelAdmin):
-    list_display = ('original_name', 'owner', 'visibility', 'folder', 'size_bytes', 'created_at')
-    list_filter = ('visibility', 'created_at')
+    list_display = (
+        'original_name',
+        'owner',
+        'visibility',
+        'folder',
+        'size_bytes',
+        'trashed_at',
+        'created_at',
+    )
+    list_filter = (
+        'visibility',
+        ('trashed_at', admin.EmptyFieldListFilter),
+        'created_at',
+    )
     search_fields = ('original_name', 'description', 'owner__username', 'sha256')
-    readonly_fields = ('id', 'size_bytes', 'sha256', 'key_version', 'created_at', 'updated_at')
+    readonly_fields = (
+        'id',
+        'size_bytes',
+        'sha256',
+        'key_version',
+        'trashed_at',
+        'trashed_by',
+        'created_at',
+        'updated_at',
+    )
     exclude = ('wrapped_dek', 'dek_nonce')
     filter_horizontal = ('tags',)
 
@@ -68,6 +89,8 @@ class VaultFileAdmin(StaffReadOnlyAdminMixin, admin.ModelAdmin):
     def vault_actions(self, obj):
         if not obj or not obj.pk:
             return '—'
+        if obj.is_trashed:
+            return 'In trash (unavailable for download until restored)'
         detail_url = reverse('vault:file_detail', kwargs={'file_id': obj.pk})
         download_url = reverse('vault:file_download', kwargs={'file_id': obj.pk})
         return format_html(
@@ -75,3 +98,4 @@ class VaultFileAdmin(StaffReadOnlyAdminMixin, admin.ModelAdmin):
             detail_url,
             download_url,
         )
+    
