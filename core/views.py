@@ -6,8 +6,9 @@ from django.contrib.auth.views import PasswordChangeView
 from django.contrib.messages.views import SuccessMessageMixin
 from django.urls import reverse_lazy
 
+from .audit import log_event
 from .forms import ProfileAvatarForm, UserUpdateForm
-from .models import Profile
+from .models import AuditAction, Profile
 
 from vault.models import Visibility
 from vault.views import get_visible_files_queryset
@@ -130,3 +131,12 @@ class CellarPasswordChangeView(SuccessMessageMixin, PasswordChangeView):
     template_name = 'registration/password_change_form.html'
     success_url = reverse_lazy('profile')
     success_message = 'Password updated.'
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        log_event(
+            AuditAction.AUTH_PASSWORD_CHANGED,
+            request=self.request,
+            actor=self.request.user,
+        )
+        return response
