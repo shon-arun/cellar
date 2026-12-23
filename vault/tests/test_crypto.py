@@ -9,7 +9,7 @@ from pathlib import Path
 
 from django.test import SimpleTestCase
 
-from .crypto import (
+from vault.crypto import (
     CHUNK_LEN_STRUCT,
     HEADER_STRUCT,
     VaultIntegrityError,
