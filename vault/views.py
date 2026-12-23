@@ -12,6 +12,7 @@ from django.db.models.functions import Lower
 from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
@@ -154,6 +155,47 @@ def _vault_folder_url(folder_id=None, *, scope_all: bool = False) -> str:
         return f'{base}?{urlencode(params)}'
     return base
 
+def _safe_next_url(request, fallback: str | None = None) -> str:
+    candidate = request.POST.get('next', '').strip()
+    if candidate and url_has_allowed_host_and_scheme(
+        url=candidate,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return candidate
+    return fallback or reverse('vault:file_list')
+
+
+def _build_bulk_folder_options(user, *, include_all: bool = False) -> list[dict]:
+    folders = list(
+        get_visible_folders_queryset(user, include_all=include_all)
+        .select_related('owner')
+        .order_by(Lower('name'), 'name')
+    )
+    by_id = {f.id: f for f in folders}
+    options = []
+    for folder in folders:
+        parts = [folder.name]
+        seen = {folder.id}
+        parent_id = folder.parent_id
+        while parent_id and parent_id not in seen and parent_id in by_id:
+            seen.add(parent_id)
+            parent = by_id[parent_id]
+            parts.append(parent.name)
+            parent_id = parent.parent_id
+        path_label = ' / '.join(reversed(parts))
+        if folder.visibility == Visibility.PRIVATE and folder.owner_id != user.id:
+            suffix = f'Private · @{folder.owner.username}'
+        else:
+            suffix = folder.get_visibility_display()
+        options.append({
+            'id': folder.id,
+            'label': f'{path_label} ({suffix})',
+            'sort_key': path_label.lower(),
+        })
+    options.sort(key=lambda item: item['sort_key'])
+    return options
+
 
 def can_manage_file(user, vault_file) -> bool:
     return user.is_superuser or vault_file.owner_id == user.id
@@ -278,6 +320,17 @@ def file_list(request):
     page_range = list(
         paginator.get_elided_page_range(page_obj.number, on_each_side=1, on_ends=1)
     )
+    manageable_count = 0
+    for entry in page_obj.object_list:
+        entry.can_manage = can_manage_file(request.user, entry)
+        if entry.can_manage:
+            manageable_count += 1
+
+    bulk_folder_options = (
+        _build_bulk_folder_options(request.user, include_all=show_all_users)
+        if manageable_count
+        else []
+    )
 
     context = {
         'page_obj': page_obj,
@@ -301,6 +354,8 @@ def file_list(request):
         'sort': sort,
         'sort_choices': SORT_CHOICES,
         'is_custom_sort': sort != DEFAULT_SORT,
+        'manageable_count': manageable_count,
+        'bulk_folder_options': bulk_folder_options,
     }
     return render(request, 'vault/file_list.html', context)
 
@@ -915,3 +970,181 @@ def purge_expired(request):
         f'Purged {count} expired file{"s" if count != 1 else ""} permanently from disk.',
     )
     return redirect(_purge_queue_url(status))
+
+@login_required
+@require_POST
+def file_bulk_action(request):
+    next_url = _safe_next_url(request)
+    action = request.POST.get('action', '').strip().lower()
+    if action not in ('move', 'trash'):
+        messages.error(request, 'Invalid bulk action.')
+        return redirect(next_url)
+
+    raw_ids = request.POST.getlist('file_ids')
+    file_uuids = []
+    seen_ids = set()
+    for raw_id in raw_ids:
+        try:
+            parsed = uuid.UUID(str(raw_id))
+        except (ValueError, TypeError) as exc:
+            raise Http404('Invalid file ID.') from exc
+        if parsed not in seen_ids:
+            seen_ids.add(parsed)
+            file_uuids.append(parsed)
+
+    if not file_uuids:
+        messages.error(request, 'Select at least one file first.')
+        return redirect(next_url)
+
+    files = list(
+        get_visible_files_queryset(request.user, include_all=True)
+        .filter(pk__in=file_uuids)
+        .select_related('owner', 'folder')
+    )
+    if len(files) != len(file_uuids):
+        raise Http404('One or more selected files were not found.')
+
+    for vault_file in files:
+        require_file_manage_permission(request, vault_file)
+
+    if action == 'trash':
+        now = timezone.now()
+        retention_days = get_trash_retention_days()
+        with transaction.atomic():
+            VaultFile.objects.filter(
+                pk__in=file_uuids,
+                trashed_at__isnull=True,
+            ).update(
+                trashed_at=now,
+                trashed_by=request.user,
+                updated_at=now,
+            )
+            for vault_file in files:
+                log_event(
+                    AuditAction.VAULT_FILE_TRASH,
+                    request=request,
+                    target_type='file',
+                    target_id=vault_file.id,
+                    target_name=vault_file.original_name,
+                    details={
+                        'owner': vault_file.owner.username,
+                        'visibility': vault_file.visibility,
+                        'retention_days': retention_days,
+                        'source': 'bulk_trash',
+                    },
+                )
+
+        count = len(files)
+        messages.success(
+            request,
+            f'Moved {count} file{"s" if count != 1 else ""} to trash.',
+        )
+        return redirect(next_url)
+
+    # action == 'move'
+    target_raw = request.POST.get('target_folder', '').strip()
+    target_folder = None
+    if target_raw:
+        target_uuid = _parse_folder_param(target_raw)
+        target_folder = get_accessible_folder_or_404(request.user, target_uuid)
+
+        mismatched_visibility = [
+            f for f in files if f.visibility != target_folder.visibility
+        ]
+        mismatched_owner = [
+            f
+            for f in files
+            if target_folder.visibility == Visibility.PRIVATE
+            and f.owner_id != target_folder.owner_id
+        ]
+        if mismatched_visibility or mismatched_owner:
+            incompatible_ids = {f.id for f in mismatched_visibility} | {
+                f.id for f in mismatched_owner
+            }
+            reasons = []
+            if mismatched_visibility:
+                reasons.append('visibility_mismatch')
+            if mismatched_owner:
+                reasons.append('private_owner_mismatch')
+
+            log_event(
+                AuditAction.VAULT_BULK_MOVE_REJECTED,
+                request=request,
+                target_type='folder',
+                target_id=target_folder.id,
+                target_name=target_folder.name,
+                details={
+                    'target_visibility': target_folder.visibility,
+                    'target_owner': target_folder.owner.username,
+                    'selected_count': len(files),
+                    'incompatible_count': len(incompatible_ids),
+                    'reasons': reasons,
+                    'visibilities': sorted({f.visibility for f in files}),
+                },
+            )
+
+            if mismatched_visibility and mismatched_owner:
+                messages.error(
+                    request,
+                    f'Bulk move cancelled: "{target_folder.name}" is a private folder owned by '
+                    f'@{target_folder.owner.username}, and {len(incompatible_ids)} selected '
+                    f'file{"s do" if len(incompatible_ids) != 1 else " does"} not match its '
+                    f'visibility or owner. No files were moved.',
+                )
+            elif mismatched_visibility:
+                messages.error(
+                    request,
+                    f'Bulk move cancelled: "{target_folder.name}" is a '
+                    f'{target_folder.get_visibility_display().lower()} folder, but '
+                    f'{len(mismatched_visibility)} selected '
+                    f'file{"s have" if len(mismatched_visibility) != 1 else " has"} a different '
+                    f'visibility. No files were moved.',
+                )
+            else:
+                messages.error(
+                    request,
+                    f'Bulk move cancelled: "{target_folder.name}" is a private folder owned by '
+                    f'@{target_folder.owner.username}, but {len(mismatched_owner)} selected '
+                    f'file{"s belong" if len(mismatched_owner) != 1 else " belongs"} to another '
+                    f'user. No files were moved.',
+                )
+            return redirect(next_url)
+
+    target_folder_id = target_folder.id if target_folder else None
+    dest_label = f'"{target_folder.name}"' if target_folder else 'Vault root'
+    to_move = [f for f in files if f.folder_id != target_folder_id]
+
+    if not to_move:
+        messages.info(
+            request,
+            f'Selected file{"s are" if len(files) != 1 else " is"} already in {dest_label}.',
+        )
+        return redirect(next_url)
+
+    now = timezone.now()
+    with transaction.atomic():
+        VaultFile.objects.filter(pk__in=[f.id for f in to_move]).update(
+            folder=target_folder,
+            updated_at=now,
+        )
+        for vault_file in to_move:
+            log_event(
+                AuditAction.VAULT_FILE_EDIT,
+                request=request,
+                target_type='file',
+                target_id=vault_file.id,
+                target_name=vault_file.original_name,
+                details={
+                    'changed_fields': ['folder'],
+                    'visibility': vault_file.visibility,
+                    'folder': target_folder.name if target_folder else 'Vault root',
+                    'source': 'bulk_move',
+                },
+            )
+
+    moved_count = len(to_move)
+    messages.success(
+        request,
+        f'Moved {moved_count} file{"s" if moved_count != 1 else ""} to {dest_label}.',
+    )
+    return redirect(next_url)

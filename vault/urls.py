@@ -7,6 +7,7 @@ app_name = 'vault'
 urlpatterns = [
     path('', views.file_list, name='file_list'),
     path('upload/', views.file_upload, name='file_upload'),
+    path('bulk/', views.file_bulk_action, name='file_bulk_action'),
     path('trash/', views.trash_list, name='trash_list'),
     path('trash/empty/', views.trash_empty, name='trash_empty'),
     path('trash/<uuid:file_id>/restore/', views.trash_restore, name='trash_restore'),
