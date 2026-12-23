@@ -5,10 +5,12 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.contrib.auth.views import PasswordChangeView
 from django.contrib.messages.views import SuccessMessageMixin
 from django.urls import reverse_lazy
+from django.core.exceptions import PermissionDenied
+from django.template.defaultfilters import filesizeformat
 
 from .audit import log_event
 from .forms import ProfileAvatarForm, UserUpdateForm
-from .models import AuditAction, Profile
+from .models import AuditAction, AuditLog, Profile
 
 from vault.models import Visibility
 from vault.views import get_visible_files_queryset
@@ -19,6 +21,11 @@ from django.core.paginator import Paginator
 User = get_user_model()
 
 # Create your views here.
+AUDIT_LOGS_PER_PAGE = 25
+ALERT_AUDIT_ACTIONS = frozenset({
+    AuditAction.AUTH_LOGIN_FAILED,
+    AuditAction.VAULT_ACCESS_DENIED,
+})
 RECENT_FILES_LIMIT = 6
 
 @login_required
@@ -140,3 +147,77 @@ class CellarPasswordChangeView(SuccessMessageMixin, PasswordChangeView):
             actor=self.request.user,
         )
         return response
+
+def _format_audit_details(details: dict) -> list[tuple[str, str]]:
+    if not isinstance(details, dict):
+        return []
+
+    pairs = []
+    for key, value in details.items():
+        if value is None or value == '' or value == []:
+            continue
+        label = str(key).replace('_', ' ')
+        if key == 'size_bytes' and isinstance(value, int):
+            formatted = filesizeformat(value)
+            label = 'size'
+        elif isinstance(value, list):
+            formatted = ', '.join(str(item) for item in value)
+        else:
+            formatted = str(value)
+        pairs.append((label, formatted))
+    return pairs
+
+
+@login_required
+def audit_log(request):
+    if not request.user.is_superuser:
+        raise PermissionDenied('Superuser access is required to view the audit log.')
+
+    query = request.GET.get('q', '').strip()
+    category = request.GET.get('category', 'all').strip().lower()
+    if category not in ('all', 'vault', 'auth', 'alerts'):
+        category = 'all'
+
+    action = request.GET.get('action', '').strip()
+    if action not in AuditAction.values:
+        action = ''
+
+    logs = AuditLog.objects.select_related('actor').order_by('-created_at')
+
+    if category == 'vault':
+        logs = logs.filter(action__startswith='vault.')
+    elif category == 'auth':
+        logs = logs.filter(action__startswith='auth.')
+    elif category == 'alerts':
+        logs = logs.filter(action__in=ALERT_AUDIT_ACTIONS)
+
+    if action:
+        logs = logs.filter(action=action)
+
+    if query:
+        logs = logs.filter(
+            Q(actor_username__icontains=query)
+            | Q(target_name__icontains=query)
+            | Q(target_id__icontains=query)
+            | Q(ip_address__icontains=query)
+        )
+
+    paginator = Paginator(logs, AUDIT_LOGS_PER_PAGE)
+    page_obj = paginator.get_page(request.GET.get('page'))
+    page_range = list(
+        paginator.get_elided_page_range(page_obj.number, on_each_side=1, on_ends=1)
+    )
+
+    for entry in page_obj.object_list:
+        entry.detail_pairs = _format_audit_details(entry.details)
+        entry.is_alert = entry.action in ALERT_AUDIT_ACTIONS
+
+    context = {
+        'page_obj': page_obj,
+        'page_range': page_range,
+        'query': query,
+        'category': category,
+        'action': action,
+        'action_choices': AuditAction.choices,
+    }
+    return render(request, 'core/audit_log.html', context)
