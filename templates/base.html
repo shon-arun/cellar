@@ -14,7 +14,6 @@
     </script>
     <link rel="icon" type="image/svg+xml" href="{% static 'img/favicon.svg' %}">
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
-    <link rel="stylesheet" href="{% static 'css/style.css' %}">
     <script src="{% static 'js/theme.js' %}" defer></script>
     <script src="{% static 'js/confirm_dialog.js' %}" defer></script>
     {% block scripts %}{% endblock %}
@@ -29,7 +28,13 @@
             </a>
             <nav class="topbar-actions">
                 {% if user.is_authenticated %}
-                    {% with url_name=request.resolver_match.url_name %}
+                    {% with url_name=request.resolver_match.url_name app_name=request.resolver_match.app_name %}
+                        <a
+                            href="{% url 'vault:file_list' %}"
+                            class="nav-link{% if app_name == 'vault' %} is-active{% endif %}"
+                            {% if app_name == 'vault' and url_name == 'file_list' %}aria-current="page"{% endif %}
+                        >Vault</a>
+
                         <a
                             href="{% url 'user_list' %}"
                             class="nav-link{% if url_name == 'user_list' or url_name == 'user_profile' and not is_own_profile %} is-active{% endif %}"

@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+
+{% block title %}Vault — cellar{% endblock %}
+
+{% block content %}
+<main class="container">
+    <div class="page-header directory-header">
+        <div>
+            <h1>Vault</h1>
+            <p class="muted">
+                {{ files|length }} encrypted file{{ files|length|pluralize }}
+            </p>
+        </div>
+
+        <a href="{% url 'vault:file_upload' %}" class="btn btn-primary">Upload file</a>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags }}" role="status">
+                {{ message }}
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    {% if files %}
+        <section class="panel file-list-panel">
+            <ul class="file-list">
+                {% for file in files %}
+                    <li class="file-row">
+                        <a href="{% url 'vault:file_detail' file.id %}" class="file-row-main">
+                            <span class="file-row-name">{{ file.original_name }}</span>
+                            <span class="file-row-meta muted">
+                                <span class="mono">{{ file.size_bytes|filesizeformat }}</span>
+                                &middot;
+                                @{{ file.owner.username }}
+                                &middot;
+                                {{ file.created_at|date:"M j, Y" }}
+                            </span>
+                        </a>
+
+                        <div class="file-row-actions">
+                            <span class="role-badge">{{ file.get_visibility_display }}</span>
+                            <a href="{% url 'vault:file_download' file.id %}" class="btn btn-ghost btn-sm">Download</a>
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+        </section>
+    {% else %}
+        <section class="panel empty-state">
+            <p class="muted">No encrypted files in the vault yet.</p>
+            <a href="{% url 'vault:file_upload' %}" class="btn btn-primary">Upload your first file</a>
+        </section>
+    {% endif %}
+</main>
+{% endblock %}

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+
+{% block title %}Upload file — cellar{% endblock %}
+
+{% block content %}
+<main class="container">
+    <div class="page-header">
+        <h1>Upload file</h1>
+        <p class="muted">Files are encrypted on disk with a per-file AES-256-GCM key before storage.</p>
+    </div>
+
+    <section class="panel panel-narrow">
+        <form method="post" enctype="multipart/form-data" class="stack-form">
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+                <div class="alert" role="alert">
+                    {% for error in form.non_field_errors %}
+                        <div>{{ error }}</div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <div class="field">
+                <label for="{{ form.file.id_for_label }}">File</label>
+                {{ form.file }}
+                {% for error in form.file.errors %}
+                    <span class="field-error">{{ error }}</span>
+                {% endfor %}
+            </div>
+
+            <div class="field">
+                <label for="{{ form.visibility.id_for_label }}">Visibility</label>
+                {{ form.visibility }}
+                <span class="field-hint">Private files are visible only to you. Shared files can be downloaded by all signed-in members.</span>
+                {% for error in form.visibility.errors %}
+                    <span class="field-error">{{ error }}</span>
+                {% endfor %}
+            </div>
+
+            <div class="field">
+                <label for="{{ form.description.id_for_label }}">Description</label>
+                {{ form.description }}
+                {% for error in form.description.errors %}
+                    <span class="field-error">{{ error }}</span>
+                {% endfor %}
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Encrypt &amp; upload</button>
+                <a href="{% url 'vault:file_list' %}" class="btn btn-ghost">Cancel</a>
+            </div>
+        </form>
+    </section>
+</main>
+{% endblock %}

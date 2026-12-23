@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+
+{% block title %}{{ vault_file.original_name }} — cellar{% endblock %}
+
+{% block content %}
+<main class="container">
+    <div class="breadcrumb-back">
+        <a href="{% url 'vault:file_list' %}" class="nav-link">&larr; Back to Vault</a>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags }}" role="status">
+                {{ message }}
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <section class="panel profile-card">
+        <div class="file-detail-header">
+            <div class="file-detail-title">
+                <h1>{{ vault_file.original_name }}</h1>
+                <span class="role-badge">{{ vault_file.get_visibility_display }}</span>
+            </div>
+
+            <div class="file-detail-actions">
+                <a href="{% url 'vault:file_download' vault_file.id %}" class="btn btn-primary">Download</a>
+            </div>
+        </div>
+
+        {% if vault_file.description %}
+            <p class="file-description">{{ vault_file.description }}</p>
+        {% endif %}
+
+        <dl class="meta-list">
+            <div class="meta-row">
+                <dt>Size</dt>
+                <dd class="mono">{{ vault_file.size_bytes|filesizeformat }} ({{ vault_file.size_bytes }} bytes)</dd>
+            </div>
+            <div class="meta-row">
+                <dt>Owner</dt>
+                <dd class="mono">@{{ vault_file.owner.username }}</dd>
+            </div>
+            <div class="meta-row">
+                <dt>Uploaded</dt>
+                <dd>{{ vault_file.created_at|date:"M j, Y, g:i A" }}</dd>
+            </div>
+            <div class="meta-row">
+                <dt>SHA-256</dt>
+                <dd class="mono hash-value">{{ vault_file.sha256 }}</dd>
+            </div>
+            <div class="meta-row">
+                <dt>File ID</dt>
+                <dd class="mono">{{ vault_file.id }}</dd>
+            </div>
+        </dl>
+    </section>
+</main>
+{% endblock %}

@@ -1097,3 +1097,185 @@ a.page-link:hover {
         animation: confirm-dialog-in 0.14s ease-out;
     }
 }
+
+/* Form selects, textareas, and file inputs */
+.field select,
+.field textarea {
+    width: 100%;
+    font-family: inherit;
+    font-size: 0.95rem;
+    padding: 0.6rem 0.75rem;
+    color: var(--text);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.field textarea {
+    resize: vertical;
+    min-height: 84px;
+}
+
+.field select:focus,
+.field textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.field input[type="file"] {
+    padding: 0.45rem 0.6rem;
+    font-size: 0.875rem;
+    color: var(--text-muted);
+}
+
+.field input[type="file"]::file-selector-button {
+    font-family: inherit;
+    font-size: 0.825rem;
+    font-weight: 500;
+    color: var(--text);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 0.35rem 0.7rem;
+    margin-right: 0.75rem;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.field input[type="file"]::file-selector-button:hover {
+    background: var(--surface);
+    border-color: var(--text-muted);
+}
+
+/* Vault file list & detail */
+.btn-sm {
+    padding: 0.35rem 0.7rem;
+    font-size: 0.8rem;
+}
+
+.file-list-panel {
+    padding: 0;
+    overflow: hidden;
+}
+
+.file-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.file-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.9rem 1.25rem;
+    border-top: 1px solid var(--border);
+    transition: background 0.12s ease;
+}
+
+.file-row:first-child {
+    border-top: none;
+}
+
+.file-row:hover {
+    background: var(--surface-subtle);
+}
+
+.file-row-main {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 0;
+    flex: 1;
+}
+
+.file-row-name {
+    font-weight: 500;
+    font-size: 0.95rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.file-row-meta {
+    font-size: 0.8rem;
+}
+
+.file-row-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-shrink: 0;
+}
+
+.breadcrumb-back {
+    margin-bottom: 1rem;
+}
+
+.file-detail-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1rem;
+    padding-bottom: 1.25rem;
+    border-bottom: 1px solid var(--border);
+}
+
+.file-detail-title {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    min-width: 0;
+    flex: 1;
+}
+
+.file-detail-title h1 {
+    margin: 0;
+    font-size: 1.3rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    word-break: break-word;
+}
+
+.file-detail-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-shrink: 0;
+}
+
+.file-description {
+    margin: 1rem 0 0;
+    font-size: 0.925rem;
+    color: var(--text);
+    white-space: pre-wrap;
+}
+
+.hash-value {
+    word-break: break-all;
+}
+
+@media (max-width: 700px) {
+    .file-row {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.65rem;
+    }
+
+    .file-row-actions {
+        justify-content: space-between;
+    }
+
+    .file-detail-actions {
+        width: 100%;
+    }
+
+    .file-detail-actions .btn {
+        flex: 1;
+    }
+}
