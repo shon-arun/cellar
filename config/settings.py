@@ -141,6 +141,18 @@ LOGOUT_REDIRECT_URL = 'login'
 
 VAULT_ROOT = BASE_DIR / 'vault_storage'
 
+def _env_int(name: str, default: int, *, minimum: int = 0) -> int:
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        return max(minimum, int(raw))
+    except ValueError:
+        return default
+
+
+VAULT_TRASH_RETENTION_DAYS = _env_int('VAULT_TRASH_RETENTION_DAYS', 30, minimum=0)
+
 _raw_vault_key = os.environ['VAULT_MASTER_KEY'].strip()
 try:
     VAULT_MASTER_KEY = bytes.fromhex(_raw_vault_key)
