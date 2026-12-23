@@ -8,6 +8,7 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Q, Sum
+from django.db.models.functions import Lower
 from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -36,6 +37,23 @@ from core.models import AuditAction
 
 # Create your views here.
 FILES_PER_PAGE = 20
+DEFAULT_SORT = 'newest'
+SORT_CHOICES = (
+    ('newest', 'Newest'),
+    ('oldest', 'Oldest'),
+    ('name_asc', 'Name (A–Z)'),
+    ('name_desc', 'Name (Z–A)'),
+    ('size_desc', 'Largest'),
+    ('size_asc', 'Smallest'),
+)
+FILE_SORT_ORDERINGS = {
+    'newest': ('-created_at',),
+    'oldest': ('created_at',),
+    'name_asc': (Lower('original_name'), '-created_at'),
+    'name_desc': (Lower('original_name').desc(), '-created_at'),
+    'size_desc': ('-size_bytes', '-created_at'),
+    'size_asc': ('size_bytes', '-created_at'),
+}
 
 def get_visible_files_queryset(user, *, include_all: bool = False):
     qs = VaultFile.objects.filter(trashed_at__isnull=True)
@@ -184,6 +202,9 @@ def file_list(request):
     visibility = request.GET.get('visibility', 'all').strip().lower()
     if visibility not in ('all', Visibility.PRIVATE, Visibility.SHARED):
         visibility = 'all'
+    sort = request.GET.get('sort', DEFAULT_SORT).strip().lower()
+    if sort not in FILE_SORT_ORDERINGS:
+        sort = DEFAULT_SORT
 
     scope = request.GET.get('scope', '').strip().lower()
     show_all_users = request.user.is_superuser and scope == 'all'
@@ -208,7 +229,7 @@ def file_list(request):
         visible_files
         .select_related('owner', 'folder')
         .prefetch_related('tags')
-        .order_by('-created_at')
+        .order_by(*FILE_SORT_ORDERINGS[sort])
     )
 
     if visibility in (Visibility.PRIVATE, Visibility.SHARED):
@@ -227,11 +248,16 @@ def file_list(request):
         breadcrumbs = []
     else:
         files = files.filter(folder=current_folder)
+        folder_order = (
+            (Lower('name').desc(), '-name')
+            if sort == 'name_desc'
+            else (Lower('name'), 'name')
+        )
         subfolders = (
             visible_folders
             .filter(parent=current_folder)
             .select_related('owner')
-            .order_by('name')
+            .order_by(*folder_order)
         )
         if visibility in (Visibility.PRIVATE, Visibility.SHARED):
             subfolders = subfolders.filter(visibility=visibility)
@@ -272,6 +298,9 @@ def file_list(request):
         'trash_count': get_trashed_files_queryset(request.user).count(),
         'can_access_purge': can_access_purge_queue(request.user),
         'purge_due_count': get_purge_due_count() if can_access_purge_queue(request.user) else 0,
+        'sort': sort,
+        'sort_choices': SORT_CHOICES,
+        'is_custom_sort': sort != DEFAULT_SORT,
     }
     return render(request, 'vault/file_list.html', context)
 
