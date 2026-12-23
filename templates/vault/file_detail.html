@@ -98,19 +98,21 @@
         </dl>
         {% if can_manage %}
             <div class="profile-footer">
-                <span class="muted">Permanently delete this file and its encrypted blob from disk.</span>
+                <span class="muted">
+                    Move this file to Trash. It can be restored or permanently deleted until purged{% if trash_retention_days %} ({{ trash_retention_days }}-day retention window){% endif %}.
+                </span>
                 <form
-                    action="{% url 'vault:file_delete' vault_file.id %}"
+                    action="{% url 'vault:file_trash' vault_file.id %}"
                     method="post"
                     class="inline-form"
                     data-confirm
-                    data-confirm-title="Delete file?"
-                    data-confirm-message="This permanently removes '{{ vault_file.original_name }}' from the vault and disk. This can't be undone."
-                    data-confirm-ok="Delete"
+                    data-confirm-title="Move file to trash?"
+                    data-confirm-message="'{{ vault_file.original_name }}' will be hidden from the vault and unavailable for download until restored. The encrypted file stays in Trash until permanently deleted or purged."
+                    data-confirm-ok="Move to trash"
                     data-confirm-variant="danger"
                 >
                     {% csrf_token %}
-                    <button type="submit" class="btn btn-danger-ghost">Delete</button>
+                    <button type="submit" class="btn btn-danger-ghost">Move to trash</button>
                 </form>
             </div>
         {% endif %}
