@@ -60,6 +60,27 @@ def get_accessible_folder_or_404(user, folder_id):
         pk=folder_id,
     )
 
+def get_trashed_files_queryset(user, *, include_all: bool = False):
+    qs = VaultFile.objects.filter(trashed_at__isnull=False)
+    if include_all and user.is_superuser:
+        return qs
+    return qs.filter(owner=user)
+
+
+def get_accessible_trashed_file_or_404(user, file_id):
+    return get_object_or_404(
+        get_trashed_files_queryset(user, include_all=True)
+        .select_related('owner', 'folder', 'trashed_by'),
+        pk=file_id,
+    )
+
+
+def _trash_url(*, scope_all: bool = False) -> str:
+    base = reverse('vault:trash_list')
+    if scope_all:
+        return f'{base}?scope=all'
+    return base
+
 
 def _parse_folder_param(raw_value):
     try:
@@ -212,6 +233,7 @@ def file_list(request):
         'available_tags': available_tags,
         'active_tag_slug': tag_slug,
         'active_tag': active_tag,
+        'trash_count': get_trashed_files_queryset(request.user).count(),
     }
     return render(request, 'vault/file_list.html', context)
 
@@ -526,3 +548,152 @@ def folder_delete(request, folder_id):
         f'Deleted folder "{name}". Its subfolders and files were moved up one level.',
     )
     return redirect(_vault_folder_url(parent_id, scope_all=is_other_private))
+
+@login_required
+def trash_list(request):
+    query = request.GET.get('q', '').strip()
+    scope = request.GET.get('scope', '').strip().lower()
+    show_all_users = request.user.is_superuser and scope == 'all'
+
+    files = (
+        get_trashed_files_queryset(request.user, include_all=show_all_users)
+        .select_related('owner', 'folder', 'trashed_by')
+        .order_by('-trashed_at')
+    )
+
+    if query:
+        files = files.filter(
+            Q(original_name__icontains=query) | Q(description__icontains=query)
+        )
+
+    own_trash_count = get_trashed_files_queryset(request.user).count()
+
+    paginator = Paginator(files, FILES_PER_PAGE)
+    page_obj = paginator.get_page(request.GET.get('page'))
+    page_range = list(
+        paginator.get_elided_page_range(page_obj.number, on_each_side=1, on_ends=1)
+    )
+
+    context = {
+        'page_obj': page_obj,
+        'page_range': page_range,
+        'query': query,
+        'show_all_users': show_all_users,
+        'own_trash_count': own_trash_count,
+        'retention_days': get_trash_retention_days(),
+    }
+    return render(request, 'vault/trash_list.html', context)
+
+
+@login_required
+@require_POST
+def trash_restore(request, file_id):
+    vault_file = get_accessible_trashed_file_or_404(request.user, file_id)
+    scope_all = request.user.is_superuser and request.POST.get('scope') == 'all'
+
+    if vault_file.folder_id and (
+        vault_file.folder.visibility != vault_file.visibility
+        or (vault_file.is_private and vault_file.folder.owner_id != vault_file.owner_id)
+    ):
+        vault_file.folder = None
+
+    vault_file.trashed_at = None
+    vault_file.trashed_by = None
+    vault_file.save(update_fields=['trashed_at', 'trashed_by', 'folder', 'updated_at'])
+
+    log_event(
+        AuditAction.VAULT_FILE_RESTORE,
+        request=request,
+        target_type='file',
+        target_id=vault_file.id,
+        target_name=vault_file.original_name,
+        details={
+            'owner': vault_file.owner.username,
+            'visibility': vault_file.visibility,
+            'folder': vault_file.folder.name if vault_file.folder else None,
+        },
+    )
+
+    messages.success(request, f'Restored "{vault_file.original_name}" to the vault.')
+    return redirect(_trash_url(scope_all=scope_all))
+
+
+@login_required
+@require_POST
+def trash_delete(request, file_id):
+    vault_file = get_accessible_trashed_file_or_404(request.user, file_id)
+    scope_all = request.user.is_superuser and request.POST.get('scope') == 'all'
+
+    file_id_snapshot = vault_file.id
+    name = vault_file.original_name
+    owner_username = vault_file.owner.username
+    owner_id = vault_file.owner_id
+    visibility = vault_file.visibility
+    size_bytes = vault_file.size_bytes
+    was_due = vault_file.is_purge_due
+
+    vault_file.delete()
+
+    log_event(
+        AuditAction.VAULT_FILE_DELETE,
+        request=request,
+        target_type='file',
+        target_id=file_id_snapshot,
+        target_name=name,
+        details={
+            'owner': owner_username,
+            'visibility': visibility,
+            'size_bytes': size_bytes,
+            'source': 'superuser_trash' if owner_id != request.user.id else 'owner_trash',
+            'early_delete': not was_due,
+        },
+    )
+
+    messages.success(request, f'Permanently deleted "{name}".')
+    return redirect(_trash_url(scope_all=scope_all))
+
+
+@login_required
+@require_POST
+def trash_empty(request):
+    scope_all = request.user.is_superuser and request.POST.get('scope') == 'all'
+    qs = get_trashed_files_queryset(request.user)
+
+    with transaction.atomic():
+        items = [
+            (
+                item.id,
+                item.original_name,
+                item.visibility,
+                item.size_bytes,
+                item.is_purge_due,
+            )
+            for item in qs
+        ]
+        if not items:
+            messages.info(request, 'Your trash is already empty.')
+            return redirect(_trash_url(scope_all=scope_all))
+
+        qs.delete()
+        for file_id, name, visibility, size_bytes, was_due in items:
+            log_event(
+                AuditAction.VAULT_FILE_DELETE,
+                request=request,
+                target_type='file',
+                target_id=file_id,
+                target_name=name,
+                details={
+                    'owner': request.user.username,
+                    'visibility': visibility,
+                    'size_bytes': size_bytes,
+                    'source': 'empty_trash',
+                    'early_delete': not was_due,
+                },
+            )
+
+    count = len(items)
+    messages.success(
+        request,
+        f'Permanently deleted {count} file{"s" if count != 1 else ""} from your trash.',
+    )
+    return redirect(_trash_url(scope_all=scope_all))
