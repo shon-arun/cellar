@@ -40,6 +40,7 @@ class AuditAction(models.TextChoices):
     VAULT_FILE_TRASH = 'vault.file_trash', 'Moved file to trash'
     VAULT_FILE_RESTORE = 'vault.file_restore', 'Restored file from trash'
     VAULT_FILE_DELETE = 'vault.file_delete', 'Deleted file'
+    VAULT_BULK_MOVE_REJECTED = 'vault.bulk_move_rejected', 'Rejected bulk move'
     VAULT_FOLDER_CREATE = 'vault.folder_create', 'Created folder'
     VAULT_FOLDER_EDIT = 'vault.folder_edit', 'Edited folder'
     VAULT_FOLDER_DELETE = 'vault.folder_delete', 'Deleted folder'
