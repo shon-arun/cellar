@@ -29,6 +29,12 @@
         </div>
 
         <div class="vault-header-actions">
+            {% if can_access_purge %}
+                <a href="{% url 'vault:purge_queue' %}" class="btn btn-ghost">
+                    Purge queue{% if purge_due_count %} <span class="btn-count btn-count-danger mono">{{ purge_due_count }}</span>{% endif %}
+                </a>
+            {% endif %}
+
             {% if own_trash_count %}
                 <form
                     action="{% url 'vault:trash_empty' %}"

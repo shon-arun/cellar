@@ -1733,3 +1733,12 @@ a.page-link:hover {
     background: var(--danger-bg);
     border-color: var(--danger-border);
 }
+
+/* Purge queue stat highlight */
+.stat-card-danger {
+    border-color: var(--danger-border);
+}
+
+.stat-card-danger .stat-value {
+    color: var(--danger-text);
+}

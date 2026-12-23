@@ -64,6 +64,12 @@
                 Trash{% if trash_count %} <span class="btn-count mono">{{ trash_count }}</span>{% endif %}
             </a>
 
+            {% if can_access_purge %}
+              <a href="{% url 'vault:purge_queue' %}" class="btn btn-ghost">
+                  Purge queue{% if purge_due_count %} <span class="btn-count btn-count-danger mono">{{ purge_due_count }}</span>{% endif %}
+              </a>
+          {% endif %}
+
             <a
                 href="{% url 'vault:folder_create' %}{% if current_folder and not is_global_filter %}?parent={{ current_folder.id }}{% elif visibility != 'all' %}?visibility={{ visibility }}{% endif %}"
                 class="btn btn-ghost"

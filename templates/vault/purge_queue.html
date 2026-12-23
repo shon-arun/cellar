@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+
+{% block title %}Purge queue — cellar{% endblock %}
+
+{% block content %}
+<main class="container">
+    <div class="breadcrumb-back">
+        <a href="{% url 'vault:file_list' %}" class="nav-link">&larr; Back to Vault</a>
+    </div>
+
+    <div class="page-header directory-header">
+        <div>
+            <h1>Purge queue</h1>
+            <p class="muted">
+                Manual storage cleanup across all users' trashed files (metadata only).
+                {% if page_obj.paginator.num_pages > 1 %}
+                    &middot; Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+                {% endif %}
+            </p>
+        </div>
+
+        <div class="vault-header-actions">
+            <a href="{% url 'vault:trash_list' %}" class="btn btn-ghost">My trash</a>
+            {% if due_count %}
+                <form
+                    action="{% url 'vault:purge_expired' %}"
+                    method="post"
+                    class="inline-form"
+                    data-confirm
+                    data-confirm-title="Purge all expired files?"
+                    data-confirm-message="This permanently removes {{ due_count }} expired file{{ due_count|pluralize }} ({{ due_size|filesizeformat }}) and their encrypted blobs from disk. Files still in retention will not be touched. This can't be undone."
+                    data-confirm-ok="Purge {{ due_count }} expired"
+                    data-confirm-variant="danger"
+                >
+                    {% csrf_token %}
+                    <input type="hidden" name="status" value="{{ status }}">
+                    <button type="submit" class="btn btn-danger-ghost">Purge all expired ({{ due_count }})</button>
+                </form>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags }}" role="status">
+                {{ message }}
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <section class="stats-grid" aria-label="Purge queue summary">
+        <div class="panel stat-card{% if due_count %} stat-card-danger{% endif %}">
+            <span class="stat-label">Ready to purge</span>
+            <span class="stat-value mono">{{ due_count }}</span>
+        </div>
+        <div class="panel stat-card">
+            <span class="stat-label">Reclaimable now</span>
+            <span class="stat-value mono">{{ due_size|filesizeformat }}</span>
+        </div>
+        <div class="panel stat-card">
+            <span class="stat-label">In retention</span>
+            <span class="stat-value mono">{{ pending_count }}</span>
+        </div>
+        <div class="panel stat-card">
+            <span class="stat-label">Retention window</span>
+            <span class="stat-value mono">
+                {% if retention_days %}{{ retention_days }}d{% else %}0d{% endif %}
+            </span>
+        </div>
+    </section>
+
+    <div class="vault-toolbar">
+        <div class="filter-tabs" role="tablist" aria-label="Filter purge queue">
+            <a
+                href="{% if query %}{% querystring status=None page=None %}{% else %}{% url 'vault:purge_queue' %}{% endif %}"
+                class="filter-tab{% if status == 'all' %} is-active{% endif %}"
+                {% if status == 'all' %}aria-current="page"{% endif %}
+            >All</a>
+            <a
+                href="{% querystring status='due' page=None %}"
+                class="filter-tab{% if status == 'due' %} is-active{% endif %}"
+                {% if status == 'due' %}aria-current="page"{% endif %}
+            >Ready to purge ({{ due_count }})</a>
+            <a
+                href="{% querystring status='pending' page=None %}"
+                class="filter-tab{% if status == 'pending' %} is-active{% endif %}"
+                {% if status == 'pending' %}aria-current="page"{% endif %}
+            >In retention ({{ pending_count }})</a>
+        </div>
+
+        <form method="get" class="search-bar" role="search">
+            {% if status != 'all' %}
+                <input type="hidden" name="status" value="{{ status }}">
+            {% endif %}
+            <input
+                type="search"
+                name="q"
+                value="{{ query }}"
+                placeholder="File or owner..."
+                aria-label="Search purge queue"
+                class="search-input"
+            >
+            <button type="submit" class="btn btn-ghost">Search</button>
+            {% if query %}
+                <a href="{% querystring q=None page=None %}" class="btn btn-ghost">Clear</a>
+            {% endif %}
+        </form>
+    </div>
+
+    {% if page_obj %}
+        <section class="panel file-list-panel">
+            <ul class="file-list">
+                {% for file in page_obj %}
+                    <li class="file-row">
+                        <div class="file-row-main">
+                            <span class="file-row-name">{{ file.original_name }}</span>
+                            <span class="file-row-meta muted">
+                                <span class="mono">{{ file.size_bytes|filesizeformat }}</span>
+                                &middot;
+                                @{{ file.owner.username }}
+                                &middot;
+                                Trashed {{ file.trashed_at|date:"M j, Y" }}
+                                {% if file.trashed_by and file.trashed_by_id != file.owner_id %}
+                                    by @{{ file.trashed_by.username }}
+                                {% endif %}
+                                &middot;
+                                {% if file.is_due_now %}
+                                    Overdue by {{ file.purge_due_at|timesince }}
+                                {% else %}
+                                    Due {{ file.purge_due_at|date:"M j, Y" }} (in {{ file.purge_due_at|timeuntil }})
+                                {% endif %}
+                            </span>
+                        </div>
+
+                        <div class="file-row-actions">
+                            {% if file.is_due_now %}
+                                <span class="role-badge role-badge-danger">Ready to purge</span>
+                            {% else %}
+                                <span class="role-badge">In retention</span>
+                            {% endif %}
+                            <span class="role-badge">{{ file.get_visibility_display }}</span>
+
+                            <form
+                                action="{% url 'vault:purge_file' file.id %}"
+                                method="post"
+                                class="inline-form"
+                                data-confirm
+                                data-confirm-title="{% if file.is_due_now %}Purge expired file?{% else %}Purge file early?{% endif %}"
+                                data-confirm-message="{% if file.is_due_now %}This permanently removes '{{ file.original_name }}' (owned by @{{ file.owner.username }}) and its encrypted blob from disk. This can't be undone.{% else %}Warning: '{{ file.original_name }}' (owned by @{{ file.owner.username }}) is still inside its retention window until {{ file.purge_due_at|date:'M j, Y' }}. Purging now permanently deletes the encrypted blob and @{{ file.owner.username }} will not be able to restore it.{% endif %}"
+                                data-confirm-ok="{% if file.is_due_now %}Purge{% else %}Purge early{% endif %}"
+                                data-confirm-variant="danger"
+                            >
+                                {% csrf_token %}
+                                <input type="hidden" name="status" value="{{ status }}">
+                                <button type="submit" class="btn btn-danger-ghost btn-sm">
+                                    {% if file.is_due_now %}Purge{% else %}Purge early{% endif %}
+                                </button>
+                            </form>
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+        </section>
+
+        {% include "partials/pagination.html" %}
+    {% else %}
+        <section class="panel empty-state">
+            {% if query or status != 'all' %}
+                <p class="muted">
+                    No {% if status == 'due' %}expired {% elif status == 'pending' %}in-retention {% endif %}trashed files matched{% if query %} "{{ query }}"{% endif %}.
+                </p>
+                <a href="{% url 'vault:purge_queue' %}" class="btn btn-ghost">Show full queue</a>
+            {% else %}
+                <p class="muted">No trashed files waiting for purge.</p>
+                <a href="{% url 'vault:file_list' %}" class="btn btn-ghost">Return to Vault</a>
+            {% endif %}
+        </section>
+    {% endif %}
+</main>
+{% endblock %}
