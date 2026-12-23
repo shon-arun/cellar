@@ -158,6 +158,29 @@
                         <span class="field-error">{{ error }}</span>
                     {% endfor %}
                 </div>
+
+                <div class="field">
+                    <div class="form-row">
+                        <div class="field">
+                            <label for="{{ form.passphrase.id_for_label }}">Passphrase (optional)</label>
+                            {{ form.passphrase }}
+                            {% for error in form.passphrase.errors %}
+                                <span class="field-error">{{ error }}</span>
+                            {% endfor %}
+                        </div>
+
+                        <div class="field">
+                            <label for="{{ form.passphrase_confirm.id_for_label }}">Confirm passphrase</label>
+                            {{ form.passphrase_confirm }}
+                            {% for error in form.passphrase_confirm.errors %}
+                                <span class="field-error">{{ error }}</span>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    <span class="field-hint">
+                        Optional (min 8 characters). Applies to every file in this batch. Forgotten passphrases cannot be recovered&mdash;even by administrators&mdash;and locked files can only be trashed or deleted.
+                    </span>
+                </div>
             </div>
 
             <div class="form-actions">

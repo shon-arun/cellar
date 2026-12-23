@@ -4,6 +4,9 @@
         return;
     }
 
+    const MIN_PASSPHRASE_LENGTH = 8;
+    const MAX_PASSPHRASE_LENGTH = 256;
+
     const fileInput = form.querySelector('input[type="file"]');
     const dropzone = form.querySelector('[data-upload-dropzone]');
     const browseBtn = form.querySelector('[data-upload-browse]');
@@ -31,6 +34,8 @@
     const folderField = form.querySelector('[name="folder"]');
     const tagsField = form.querySelector('[name="tags_input"]');
     const descriptionField = form.querySelector('[name="description"]');
+    const passphraseField = form.querySelector('[name="passphrase"]');
+    const passphraseConfirmField = form.querySelector('[name="passphrase_confirm"]');
     const csrfField = form.querySelector('[name="csrfmiddlewaretoken"]');
 
     const initialReturnUrl = form.dataset.returnUrl || '/vault/';
@@ -91,6 +96,63 @@
         if (!noticeBox) return;
         noticeBox.textContent = message || '';
         noticeBox.hidden = !message;
+    };
+
+    const clearPassphraseInputs = () => {
+        if (passphraseField) passphraseField.value = '';
+        if (passphraseConfirmField) passphraseConfirmField.value = '';
+    };
+
+    const validatePassphraseInputs = () => {
+        const passphrase = passphraseField ? passphraseField.value : '';
+        const confirm = passphraseConfirmField ? passphraseConfirmField.value : '';
+
+        if (!passphrase && !confirm) {
+            return { ok: true };
+        }
+        if (!passphrase) {
+            return {
+                ok: false,
+                error: 'Enter a passphrase or leave both passphrase fields blank.',
+                focusEl: passphraseField,
+            };
+        }
+        if (!passphrase.trim()) {
+            return {
+                ok: false,
+                error: 'Passphrase cannot consist only of spaces.',
+                focusEl: passphraseField,
+            };
+        }
+        if (passphrase.length < MIN_PASSPHRASE_LENGTH) {
+            return {
+                ok: false,
+                error: `Passphrase must be at least ${MIN_PASSPHRASE_LENGTH} characters long.`,
+                focusEl: passphraseField,
+            };
+        }
+        if (passphrase.length > MAX_PASSPHRASE_LENGTH) {
+            return {
+                ok: false,
+                error: `Passphrase must be ${MAX_PASSPHRASE_LENGTH} characters or fewer.`,
+                focusEl: passphraseField,
+            };
+        }
+        if (!confirm) {
+            return {
+                ok: false,
+                error: 'Please confirm the passphrase.',
+                focusEl: passphraseConfirmField,
+            };
+        }
+        if (passphrase !== confirm) {
+            return {
+                ok: false,
+                error: 'Passphrases do not match.',
+                focusEl: passphraseConfirmField,
+            };
+        }
+        return { ok: true };
     };
 
     const resolveDestination = () => {
@@ -437,6 +499,8 @@
         folder: folderField ? folderField.value : '',
         tags_input: tagsField ? tagsField.value : '',
         description: descriptionField ? descriptionField.value : '',
+        passphrase: passphraseField ? passphraseField.value : '',
+        passphrase_confirm: passphraseConfirmField ? passphraseConfirmField.value : '',
     });
 
     const uploadSingleItem = (item, meta, { isBatch }) =>
@@ -458,6 +522,10 @@
             body.append('folder', meta.folder);
             body.append('tags_input', meta.tags_input);
             body.append('description', meta.description);
+            if (meta.passphrase) {
+                body.append('passphrase', meta.passphrase);
+                body.append('passphrase_confirm', meta.passphrase_confirm);
+            }
             if (isBatch) {
                 body.append('batch', '1');
             }
@@ -553,6 +621,15 @@
             return;
         }
 
+        const passphraseCheck = validatePassphraseInputs();
+        if (!passphraseCheck.ok) {
+            showErrors([passphraseCheck.error]);
+            if (passphraseCheck.focusEl) {
+                passphraseCheck.focusEl.focus();
+            }
+            return;
+        }
+
         const isBatch = items.length > 1;
         const meta = snapshotMetadata();
 
@@ -579,6 +656,12 @@
 
         isUploading = false;
         activeXhr = null;
+
+        const counts = getCounts();
+        if (counts.retryable === 0 && counts.queued === 0) {
+            clearPassphraseInputs();
+        }
+
         syncUi();
 
         if (!isBatch && singleRedirectUrl) {
@@ -693,6 +776,7 @@
             if (isUploading) return;
             items = [];
             queueList.replaceChildren();
+            clearPassphraseInputs();
             showErrors([]);
             showNotice('');
             hideCompletion();
