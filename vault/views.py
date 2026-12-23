@@ -10,6 +10,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
@@ -21,7 +22,7 @@ from .forms import (
     get_assignable_folders_queryset,
     get_or_create_tags,
 )
-from .models import Folder, Tag, VaultFile, Visibility
+from .models import Folder, Tag, VaultFile, Visibility, get_trash_retention_days
 
 from core.audit import log_event
 from core.models import AuditAction
@@ -30,11 +31,10 @@ from core.models import AuditAction
 FILES_PER_PAGE = 20
 
 def get_visible_files_queryset(user, *, include_all: bool = False):
+    qs = VaultFile.objects.filter(trashed_at__isnull=True)
     if include_all and user.is_superuser:
-        return VaultFile.objects.all()
-    return VaultFile.objects.filter(
-        Q(owner=user) | Q(visibility=Visibility.SHARED)
-    )
+        return qs
+    return qs.filter(Q(owner=user) | Q(visibility=Visibility.SHARED))
 
 
 def get_visible_folders_queryset(user, *, include_all: bool = False):
@@ -300,6 +300,7 @@ def file_detail(request, file_id):
         'is_other_users_private': (
             vault_file.is_private and vault_file.owner_id != request.user.id
         ),
+        'trash_retention_days': get_trash_retention_days(),
     }
     return render(request, 'vault/file_detail.html', context)
 
@@ -387,31 +388,32 @@ def file_edit(request, file_id):
 
 @login_required
 @require_POST
-def file_delete(request, file_id):
+def file_trash(request, file_id):
     vault_file = get_accessible_file_or_404(request.user, file_id)
     require_file_manage_permission(request, vault_file)
 
-    file_id_snapshot = vault_file.id
-    name = vault_file.original_name
-    owner_username = vault_file.owner.username
-    visibility = vault_file.visibility
-    folder_id = vault_file.folder_id
     is_other_private = vault_file.is_private and vault_file.owner_id != request.user.id
-    vault_file.delete()
+    folder_id = vault_file.folder_id
+    retention_days = get_trash_retention_days()
+
+    vault_file.trashed_at = timezone.now()
+    vault_file.trashed_by = request.user
+    vault_file.save(update_fields=['trashed_at', 'trashed_by', 'updated_at'])
 
     log_event(
-        AuditAction.VAULT_FILE_DELETE,
+        AuditAction.VAULT_FILE_TRASH,
         request=request,
         target_type='file',
-        target_id=file_id_snapshot,
-        target_name=name,
+        target_id=vault_file.id,
+        target_name=vault_file.original_name,
         details={
-            'owner': owner_username,
-            'visibility': visibility,
+            'owner': vault_file.owner.username,
+            'visibility': vault_file.visibility,
+            'retention_days': retention_days,
         },
     )
 
-    messages.success(request, f'Deleted "{name}".')
+    messages.success(request, f'Moved "{vault_file.original_name}" to trash.')
     return redirect(_vault_folder_url(folder_id, scope_all=is_other_private))
 
 
