@@ -1,6 +1,13 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}{{ vault_file.original_name }} — cellar{% endblock %}
+
+{% block scripts %}
+    {% if can_preview_image %}
+        <script src="{% static 'js/vault_preview.js' %}" defer></script>
+    {% endif %}
+{% endblock %}
 
 {% block content %}
 <main class="container">
@@ -33,6 +40,7 @@
             <span><strong>Superuser access:</strong> this is a private file owned by <span class="mono">@{{ vault_file.owner.username }}</span>.</span>
         </div>
     {% endif %}
+
     <section class="panel profile-card">
         <div class="file-detail-header">
             <div class="file-detail-title">
@@ -59,19 +67,96 @@
                 action="{% url 'vault:file_download' vault_file.id %}"
                 method="post"
                 class="unlock-inline"
+                data-unlock-form
             >
                 {% csrf_token %}
                 <label for="{{ unlock_form.passphrase.id_for_label }}" class="unlock-inline-label">
-                    Passphrase required to download
+                    Passphrase required to {% if can_preview_image %}preview or {% endif %}download
                 </label>
                 <div class="unlock-inline-row">
                     {{ unlock_form.passphrase }}
+                    {% if can_preview_image %}
+                        <button
+                            type="button"
+                            class="btn btn-ghost"
+                            data-preview-unlock-btn
+                            data-preview-url="{% url 'vault:file_preview' vault_file.id %}"
+                            hidden
+                        >Unlock &amp; preview</button>
+                    {% endif %}
                     <button type="submit" class="btn btn-primary">Unlock &amp; download</button>
                 </div>
+                {% if can_preview_image %}
+                    <span class="field-error unlock-inline-error" role="alert" data-preview-unlock-error hidden></span>
+                {% endif %}
                 <span class="field-hint">
-                    Enter this file's passphrase to decrypt and stream the download. Failed attempts are recorded in the audit log.
+                    Enter this file's passphrase to decrypt{% if can_preview_image %}, preview inline,{% endif %} or download. Failed attempts are recorded in the audit log.
                 </span>
             </form>
+        {% endif %}
+
+        {% if can_preview_image %}
+            {% if not vault_file.is_passphrase_locked %}
+                <div class="image-preview-box" data-image-preview-wrap>
+                    <button
+                        type="button"
+                        class="image-preview-trigger"
+                        data-image-preview-trigger
+                        data-preview-title="{{ vault_file.original_name }}"
+                        aria-label="View {{ vault_file.original_name }} larger"
+                        title="Click to enlarge"
+                    >
+                        <img
+                            src="{% url 'vault:file_preview' vault_file.id %}"
+                            alt="{{ vault_file.original_name }}"
+                            class="image-preview-img"
+                            data-image-preview-img
+                        >
+                    </button>
+                    <div class="image-preview-footer">
+                        <span class="muted">Click image to enlarge</span>
+                        <a
+                            href="{% url 'vault:file_preview' vault_file.id %}"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="inline-folder-link muted"
+                        >Open raw &nearr;</a>
+                    </div>
+                </div>
+                <div class="image-preview-fallback muted" data-image-preview-fallback hidden>
+                    Preview unavailable for this file. Use Download to inspect it locally.
+                </div>
+            {% else %}
+                <div class="image-preview-box" data-image-preview-wrap hidden>
+                    <button
+                        type="button"
+                        class="image-preview-trigger"
+                        data-image-preview-trigger
+                        data-preview-title="{{ vault_file.original_name }}"
+                        aria-label="View {{ vault_file.original_name }} larger"
+                        title="Click to enlarge"
+                    >
+                        <img
+                            src=""
+                            alt="{{ vault_file.original_name }}"
+                            class="image-preview-img"
+                            data-image-preview-img
+                        >
+                    </button>
+                    <div class="image-preview-footer">
+                        <span class="muted">Unlocked in memory &middot; click image to enlarge</span>
+                        <button
+                            type="button"
+                            class="btn btn-ghost btn-sm"
+                            data-preview-hide-btn
+                        >Hide preview</button>
+                    </div>
+                </div>
+            {% endif %}
+        {% elif image_too_large_for_preview %}
+            <div class="alert alert-info preview-limit-notice" role="status">
+                Inline preview is disabled for images larger than {{ max_image_preview_bytes|filesizeformat }}. Download the file to view it.
+            </div>
         {% endif %}
 
         {% if vault_file.description %}
@@ -153,5 +238,34 @@
             </div>
         {% endif %}
     </section>
+
+    {% if can_preview_image %}
+        <dialog
+            id="image-lightbox"
+            class="image-dialog"
+            aria-labelledby="image-lightbox-title"
+        >
+            <div class="image-dialog-body">
+                <div class="avatar-dialog-header">
+                    <span id="image-lightbox-title" class="avatar-dialog-title">{{ vault_file.original_name }}</span>
+                    <button
+                        type="button"
+                        class="avatar-dialog-close"
+                        data-image-lightbox-close
+                        aria-label="Close"
+                        autofocus
+                    >
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M18 6 6 18"/>
+                            <path d="m6 6 12 12"/>
+                        </svg>
+                    </button>
+                </div>
+                <div class="image-dialog-stage">
+                    <img src="" alt="" class="image-dialog-img" data-image-lightbox-img>
+                </div>
+            </div>
+        </dialog>
+    {% endif %}
 </main>
 {% endblock %}

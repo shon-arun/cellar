@@ -2154,3 +2154,132 @@ a.upload-queue-name:hover {
         flex-wrap: wrap;
     }
 }
+
+/* Ensure hidden attribute overrides button/flex display rules */
+.btn[hidden],
+.image-preview-box[hidden],
+.image-preview-fallback[hidden],
+.unlock-inline-error[hidden] {
+    display: none;
+}
+
+/* Inline image preview on file detail */
+.image-preview-box {
+    display: flex;
+    flex-direction: column;
+    margin-top: 1.1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    overflow: hidden;
+}
+
+.image-preview-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    padding: 0.75rem;
+    background: transparent;
+    border: 0;
+    cursor: zoom-in;
+    transition: background 0.15s ease;
+}
+
+.image-preview-trigger:hover {
+    background: var(--surface-subtle);
+}
+
+.image-preview-trigger:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.image-preview-img {
+    display: block;
+    max-width: 100%;
+    max-height: 440px;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    border-radius: calc(var(--radius-sm) - 2px);
+}
+
+.image-preview-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    padding: 0.55rem 0.9rem;
+    font-size: 0.8rem;
+    background: var(--surface-subtle);
+    border-top: 1px solid var(--border);
+}
+
+.image-preview-fallback {
+    margin-top: 1.1rem;
+    padding: 0.75rem 0.9rem;
+    font-size: 0.85rem;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+
+.preview-limit-notice {
+    margin-top: 1.1rem;
+    margin-bottom: 0;
+}
+
+/* Image lightbox modal */
+.image-dialog {
+    width: fit-content;
+    max-width: min(92vw, 1120px);
+    max-height: 92vh;
+    padding: 0;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: 0 20px 50px rgb(0 0 0 / 0.35);
+    overflow: hidden;
+}
+
+.image-dialog::backdrop {
+    background: rgb(0 0 0 / 0.65);
+    backdrop-filter: blur(3px);
+}
+
+.image-dialog-body {
+    display: flex;
+    flex-direction: column;
+    max-height: 92vh;
+    padding: 0.9rem;
+}
+
+.image-dialog-stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: auto;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.5rem;
+}
+
+.image-dialog-img {
+    display: block;
+    max-width: min(86vw, 1060px);
+    max-height: 78vh;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    border-radius: 6px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .image-dialog[open] {
+        animation: confirm-dialog-in 0.14s ease-out;
+    }
+}
