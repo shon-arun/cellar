@@ -360,10 +360,18 @@ def file_list(request):
     return render(request, 'vault/file_list.html', context)
 
 
+def _resolve_upload_folder(user, folder_param: str):
+    if not folder_param:
+        return None
+    folder_uuid = _parse_folder_param(folder_param)
+    return get_assignable_folders_queryset(user).filter(pk=folder_uuid).first()
+
+
 @login_required
 def file_upload(request):
     if request.method == 'POST':
         is_xhr = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+        is_batch = is_xhr and request.POST.get('batch') == '1'
         form = FileUploadForm(request.POST, request.FILES, user=request.user)
         if form.is_valid():
             uploaded_file = form.cleaned_data['file']
@@ -404,10 +412,16 @@ def file_upload(request):
                     'folder': vault_file.folder.name if vault_file.folder else None,
                 },
             )
-            messages.success(request, f'Uploaded "{vault_file.original_name}".')
             detail_url = reverse('vault:file_detail', kwargs={'file_id': vault_file.id})
+            if not is_batch:
+                messages.success(request, f'Uploaded "{vault_file.original_name}".')
             if is_xhr:
-                return JsonResponse({'redirect_url': detail_url})
+                return JsonResponse({
+                    'file_id': str(vault_file.id),
+                    'original_name': vault_file.original_name,
+                    'size_bytes': vault_file.size_bytes,
+                    'redirect_url': detail_url,
+                })
             return redirect(detail_url)
 
         if is_xhr:
@@ -417,20 +431,33 @@ def file_upload(request):
                 for msg in field_errors
             ]
             return JsonResponse({'errors': errors}, status=400)
+
+        target_folder = _resolve_upload_folder(
+            request.user,
+            request.GET.get('folder', '').strip(),
+        )
     else:
         initial = {}
-        folder_param = request.GET.get('folder', '').strip()
-        if folder_param:
-            folder_uuid = _parse_folder_param(folder_param)
-            target_folder = get_assignable_folders_queryset(request.user).filter(
-                pk=folder_uuid
-            ).first()
-            if target_folder:
-                initial['folder'] = target_folder.id
-                initial['visibility'] = target_folder.visibility
+        target_folder = _resolve_upload_folder(
+            request.user,
+            request.GET.get('folder', '').strip(),
+        )
+        if target_folder:
+            initial['folder'] = target_folder.id
+            initial['visibility'] = target_folder.visibility
         form = FileUploadForm(user=request.user, initial=initial)
 
-    return render(request, 'vault/file_upload.html', {'form': form})
+    return_url = (
+        _vault_folder_url(target_folder.id)
+        if target_folder
+        else reverse('vault:file_list')
+    )
+    context = {
+        'form': form,
+        'return_url': return_url,
+        'return_folder': target_folder,
+    }
+    return render(request, 'vault/file_upload.html', context)
 
 
 @login_required

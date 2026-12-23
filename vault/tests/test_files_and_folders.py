@@ -83,9 +83,20 @@ class VaultFilesAndFoldersTests(VaultTestCase):
         )
         self.assertEqual(ok_resp.status_code, 200)
         created = VaultFile.objects.get(original_name='xhr.txt')
+        detail_url = reverse('vault:file_detail', kwargs={'file_id': created.id})
         self.assertEqual(
-            ok_resp.json()['redirect_url'],
-            reverse('vault:file_detail', kwargs={'file_id': created.id}),
+            ok_resp.json(),
+            {
+                'file_id': str(created.id),
+                'original_name': 'xhr.txt',
+                'size_bytes': len(b'via-xhr'),
+                'redirect_url': detail_url,
+            },
+        )
+        detail_resp = self.client.get(detail_url)
+        self.assertEqual(
+            [str(m) for m in detail_resp.context['messages']],
+            ['Uploaded "xhr.txt".'],
         )
 
         shared_folder = Folder.objects.create(
@@ -105,6 +116,124 @@ class VaultFilesAndFoldersTests(VaultTestCase):
         self.assertEqual(bad_resp.status_code, 400)
         self.assertTrue(bad_resp.json()['errors'])
         self.assertFalse(VaultFile.objects.filter(original_name='mismatch.txt').exists())
+
+    def test_xhr_batch_upload_suppresses_flash_messages(self):
+        self.client.force_login(self.alice)
+        folder = Folder.objects.create(
+            name='Batch',
+            owner=self.alice,
+            visibility=Visibility.PRIVATE,
+        )
+        xhr_headers = {'X-Requested-With': 'XMLHttpRequest'}
+
+        for name, payload in (('first.txt', b'one'), ('second.txt', b'two-two')):
+            resp = self.client.post(
+                reverse('vault:file_upload'),
+                {
+                    'file': self.make_uploaded_file(name, payload),
+                    'visibility': Visibility.PRIVATE,
+                    'folder': str(folder.id),
+                    'tags_input': 'batch, docs',
+                    'description': 'Shared batch note',
+                    'batch': '1',
+                },
+                headers=xhr_headers,
+            )
+            self.assertEqual(resp.status_code, 200)
+            created = VaultFile.objects.get(original_name=name)
+            self.assertEqual(
+                resp.json(),
+                {
+                    'file_id': str(created.id),
+                    'original_name': name,
+                    'size_bytes': len(payload),
+                    'redirect_url': reverse(
+                        'vault:file_detail',
+                        kwargs={'file_id': created.id},
+                    ),
+                },
+            )
+            self.assertTrue(self.blob_path(created.id).exists())
+            self.assertEqual(created.folder_id, folder.id)
+
+        list_resp = self.client.get(reverse('vault:file_list'))
+        self.assertEqual(list(list_resp.context['messages']), [])
+
+    def test_file_upload_return_url_context_for_folder_param(self):
+        alice_private = Folder.objects.create(
+            name='Alice Private',
+            owner=self.alice,
+            visibility=Visibility.PRIVATE,
+        )
+        shared_folder = Folder.objects.create(
+            name='Team Shared',
+            owner=self.alice,
+            visibility=Visibility.SHARED,
+        )
+
+        self.client.force_login(self.alice)
+
+        default_resp = self.client.get(reverse('vault:file_upload'))
+        self.assertEqual(default_resp.status_code, 200)
+        self.assertEqual(default_resp.context['return_url'], reverse('vault:file_list'))
+        self.assertIsNone(default_resp.context['return_folder'])
+
+        priv_resp = self.client.get(
+            f"{reverse('vault:file_upload')}?folder={alice_private.id}"
+        )
+        self.assertEqual(priv_resp.status_code, 200)
+        self.assertEqual(
+            priv_resp.context['return_url'],
+            f"{reverse('vault:file_list')}?folder={alice_private.id}",
+        )
+        self.assertEqual(priv_resp.context['return_folder'], alice_private)
+        self.assertEqual(priv_resp.context['form'].initial['folder'], alice_private.id)
+        self.assertEqual(
+            priv_resp.context['form'].initial['visibility'],
+            Visibility.PRIVATE,
+        )
+
+        invalid_post_resp = self.client.post(
+            f"{reverse('vault:file_upload')}?folder={alice_private.id}",
+            {'visibility': Visibility.PRIVATE},
+        )
+        self.assertEqual(invalid_post_resp.status_code, 200)
+        self.assertEqual(
+            invalid_post_resp.context['return_url'],
+            f"{reverse('vault:file_list')}?folder={alice_private.id}",
+        )
+        self.assertEqual(invalid_post_resp.context['return_folder'], alice_private)
+
+        self.client.force_login(self.bob)
+        shared_resp = self.client.get(
+            f"{reverse('vault:file_upload')}?folder={shared_folder.id}"
+        )
+        self.assertEqual(shared_resp.status_code, 200)
+        self.assertEqual(
+            shared_resp.context['return_url'],
+            f"{reverse('vault:file_list')}?folder={shared_folder.id}",
+        )
+        self.assertEqual(shared_resp.context['return_folder'], shared_folder)
+        self.assertEqual(
+            shared_resp.context['form'].initial['visibility'],
+            Visibility.SHARED,
+        )
+
+        other_priv_resp = self.client.get(
+            f"{reverse('vault:file_upload')}?folder={alice_private.id}"
+        )
+        self.assertEqual(other_priv_resp.status_code, 200)
+        self.assertEqual(
+            other_priv_resp.context['return_url'],
+            reverse('vault:file_list'),
+        )
+        self.assertIsNone(other_priv_resp.context['return_folder'])
+        self.assertEqual(other_priv_resp.context['form'].initial, {})
+
+        bad_uuid_resp = self.client.get(
+            f"{reverse('vault:file_upload')}?folder=not-a-uuid"
+        )
+        self.assertEqual(bad_uuid_resp.status_code, 404)
 
     def test_download_missing_blob_returns_404(self):
         vault_file = self.create_vault_file(self.alice, name='missing.txt')
