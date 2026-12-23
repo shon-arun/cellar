@@ -60,6 +60,10 @@
                 </form>
             {% endif %}
 
+            <a href="{% url 'vault:trash_list' %}" class="btn btn-ghost">
+                Trash{% if trash_count %} <span class="btn-count mono">{{ trash_count }}</span>{% endif %}
+            </a>
+
             <a
                 href="{% url 'vault:folder_create' %}{% if current_folder and not is_global_filter %}?parent={{ current_folder.id }}{% elif visibility != 'all' %}?visibility={{ visibility }}{% endif %}"
                 class="btn btn-ghost"

@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+
+{% block title %}Trash — cellar{% endblock %}
+
+{% block content %}
+<main class="container">
+    <div class="breadcrumb-back">
+        <a href="{% url 'vault:file_list' %}{% if show_all_users %}?scope=all{% endif %}" class="nav-link">&larr; Back to Vault</a>
+    </div>
+
+    <div class="page-header directory-header">
+        <div>
+            <h1>Trash</h1>
+            <p class="muted">
+                {% if query %}
+                    {{ page_obj.paginator.count }} matching trashed file{{ page_obj.paginator.count|pluralize }} for "{{ query }}"
+                {% else %}
+                    {{ page_obj.paginator.count }} trashed file{{ page_obj.paginator.count|pluralize }}
+                {% endif %}
+                {% if retention_days %}
+                    &middot; {{ retention_days }}-day retention before staff purge
+                {% else %}
+                    &middot; Eligible for staff purge immediately
+                {% endif %}
+                {% if page_obj.paginator.num_pages > 1 %}
+                    &middot; Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+                {% endif %}
+            </p>
+        </div>
+
+        <div class="vault-header-actions">
+            {% if own_trash_count %}
+                <form
+                    action="{% url 'vault:trash_empty' %}"
+                    method="post"
+                    class="inline-form"
+                    data-confirm
+                    data-confirm-title="Empty your trash?"
+                    data-confirm-message="This permanently removes all {{ own_trash_count }} of your trashed file{{ own_trash_count|pluralize }} and their encrypted blobs from disk. This can't be undone."
+                    data-confirm-ok="Empty my trash"
+                    data-confirm-variant="danger"
+                >
+                    {% csrf_token %}
+                    {% if show_all_users %}
+                        <input type="hidden" name="scope" value="all">
+                    {% endif %}
+                    <button type="submit" class="btn btn-danger-ghost">Empty my trash</button>
+                </form>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags }}" role="status">
+                {{ message }}
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <div class="vault-toolbar">
+        <div class="vault-filters-group">
+            {% if user.is_superuser %}
+                {% if show_all_users %}
+                    <a
+                        href="{% if query %}{% querystring scope=None page=None %}{% else %}{% url 'vault:trash_list' %}{% endif %}"
+                        class="scope-toggle is-active"
+                        aria-pressed="true"
+                        title="Showing all users' trashed files. Click to return to your own trash."
+                    >All users</a>
+                {% else %}
+                    <a
+                        href="{% querystring scope='all' page=None %}"
+                        class="scope-toggle"
+                        aria-pressed="false"
+                        title="Include other users' trashed files (superuser only)."
+                    >All users</a>
+                {% endif %}
+            {% endif %}
+        </div>
+
+        <form method="get" class="search-bar" role="search">
+            {% if show_all_users %}
+                <input type="hidden" name="scope" value="all">
+            {% endif %}
+            <input
+                type="search"
+                name="q"
+                value="{{ query }}"
+                placeholder="Search trash..."
+                aria-label="Search trashed files"
+                class="search-input"
+            >
+            <button type="submit" class="btn btn-ghost">Search</button>
+            {% if query %}
+                <a href="{% querystring q=None page=None %}" class="btn btn-ghost">Clear</a>
+            {% endif %}
+        </form>
+    </div>
+
+    {% if show_all_users %}
+        <div class="scope-banner" role="status">
+            <span><strong>Superuser scope:</strong> showing trashed files across all users.</span>
+            <a
+                href="{% if query %}{% querystring scope=None page=None %}{% else %}{% url 'vault:trash_list' %}{% endif %}"
+                class="inline-folder-link"
+            >Return to my trash</a>
+        </div>
+    {% endif %}
+
+    {% if page_obj %}
+        <section class="panel file-list-panel">
+            <ul class="file-list">
+                {% for file in page_obj %}
+                    <li class="file-row">
+                        <div class="file-row-main">
+                            <span class="file-row-name">{{ file.original_name }}</span>
+                            <span class="file-row-meta muted">
+                                <span class="mono">{{ file.size_bytes|filesizeformat }}</span>
+                                &middot;
+                                @{{ file.owner.username }}
+                                &middot;
+                                Trashed {{ file.trashed_at|date:"M j, Y" }}
+                                {% if file.folder %}
+                                    &middot;
+                                    Folder: {{ file.folder.name }}
+                                {% endif %}
+                                {% if not file.is_purge_due %}
+                                    &middot;
+                                    Purge due {{ file.purge_due_at|date:"M j, Y" }}
+                                {% endif %}
+                            </span>
+                        </div>
+
+                        <div class="file-row-actions">
+                            {% if file.is_purge_due %}
+                                <span class="role-badge role-badge-danger">Purge due</span>
+                            {% endif %}
+                            {% if file.owner_id != user.id %}
+                                <span class="role-badge role-badge-other-private">{{ file.get_visibility_display }} &middot; @{{ file.owner.username }}</span>
+                            {% else %}
+                                <span class="role-badge">{{ file.get_visibility_display }}</span>
+                            {% endif %}
+
+                            <form action="{% url 'vault:trash_restore' file.id %}" method="post" class="inline-form">
+                                {% csrf_token %}
+                                {% if show_all_users %}
+                                    <input type="hidden" name="scope" value="all">
+                                {% endif %}
+                                <button type="submit" class="btn btn-ghost btn-sm">Restore</button>
+                            </form>
+
+                            <form
+                                action="{% url 'vault:trash_delete' file.id %}"
+                                method="post"
+                                class="inline-form"
+                                data-confirm
+                                data-confirm-title="Delete permanently?"
+                                data-confirm-message="This permanently removes '{{ file.original_name }}' and its encrypted blob from disk. This can't be undone."
+                                data-confirm-ok="Delete permanently"
+                                data-confirm-variant="danger"
+                            >
+                                {% csrf_token %}
+                                {% if show_all_users %}
+                                    <input type="hidden" name="scope" value="all">
+                                {% endif %}
+                                <button type="submit" class="btn btn-danger-ghost btn-sm">Delete</button>
+                            </form>
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+        </section>
+
+        {% include "partials/pagination.html" %}
+    {% else %}
+        <section class="panel empty-state">
+            {% if query %}
+                <p class="muted">No trashed files matched "{{ query }}".</p>
+                <a href="{% url 'vault:trash_list' %}{% if show_all_users %}?scope=all{% endif %}" class="btn btn-ghost">Show all trashed files</a>
+            {% else %}
+                <p class="muted">Trash is empty.</p>
+                <a href="{% url 'vault:file_list' %}" class="btn btn-ghost">Return to Vault</a>
+            {% endif %}
+        </section>
+    {% endif %}
+</main>
+{% endblock %}
