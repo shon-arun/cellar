@@ -41,6 +41,14 @@
                             {% if url_name == 'user_list' %}aria-current="page"{% endif %}
                         >Users</a>
 
+                        {% if user.is_superuser %}
+                            <a
+                                href="{% url 'audit_log' %}"
+                                class="nav-link{% if url_name == 'audit_log' %} is-active{% endif %}"
+                                {% if url_name == 'audit_log' %}aria-current="page"{% endif %}
+                            >Audit</a>
+                        {% endif %}
+
                         {% if user.is_staff %}
                             <a href="{% url 'admin:index' %}" class="nav-link">Admin</a>
                         {% endif %}

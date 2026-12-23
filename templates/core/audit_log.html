@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+
+{% block title %}Audit log — cellar{% endblock %}
+
+{% block content %}
+<main class="container">
+    <div class="page-header directory-header">
+        <div>
+            <h1>Audit log</h1>
+            <p class="muted">
+                {% if query %}
+                    {{ page_obj.paginator.count }} matching event{{ page_obj.paginator.count|pluralize }} for "{{ query }}"
+                {% else %}
+                    {{ page_obj.paginator.count }} recorded event{{ page_obj.paginator.count|pluralize }}
+                {% endif %}
+                {% if page_obj.paginator.num_pages > 1 %}
+                    &middot; Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+                {% endif %}
+            </p>
+        </div>
+
+        <a href="{% url 'admin:core_auditlog_changelist' %}" class="btn btn-ghost">Open in Admin</a>
+    </div>
+
+    <div class="vault-toolbar">
+        <div class="filter-tabs" role="tablist" aria-label="Filter by category">
+            <a
+                href="{% if query or action %}{% querystring category=None page=None %}{% else %}{% url 'audit_log' %}{% endif %}"
+                class="filter-tab{% if category == 'all' %} is-active{% endif %}"
+                {% if category == 'all' %}aria-current="page"{% endif %}
+            >All</a>
+            <a
+                href="{% querystring category='vault' action=None page=None %}"
+                class="filter-tab{% if category == 'vault' %} is-active{% endif %}"
+                {% if category == 'vault' %}aria-current="page"{% endif %}
+            >Vault</a>
+            <a
+                href="{% querystring category='auth' action=None page=None %}"
+                class="filter-tab{% if category == 'auth' %} is-active{% endif %}"
+                {% if category == 'auth' %}aria-current="page"{% endif %}
+            >Auth</a>
+            <a
+                href="{% querystring category='alerts' action=None page=None %}"
+                class="filter-tab{% if category == 'alerts' %} is-active{% endif %}"
+                {% if category == 'alerts' %}aria-current="page"{% endif %}
+            >Alerts</a>
+        </div>
+
+        <form method="get" class="search-bar audit-filter-form" role="search">
+            {% if category != 'all' %}
+                <input type="hidden" name="category" value="{{ category }}">
+            {% endif %}
+            <select name="action" aria-label="Filter by action" class="filter-select">
+                <option value="">All actions</option>
+                {% for value, label in action_choices %}
+                    <option value="{{ value }}"{% if action == value %} selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <input
+                type="search"
+                name="q"
+                value="{{ query }}"
+                placeholder="User, target, or IP..."
+                aria-label="Search audit log"
+                class="search-input"
+            >
+            <button type="submit" class="btn btn-ghost">Filter</button>
+            {% if query or action or category != 'all' %}
+                <a href="{% url 'audit_log' %}" class="btn btn-ghost">Reset</a>
+            {% endif %}
+        </form>
+    </div>
+
+    {% if page_obj %}
+        <section class="panel file-list-panel">
+            <ul class="file-list">
+                {% for entry in page_obj %}
+                    <li class="file-row audit-row">
+                        <div class="file-row-main">
+                            <div class="audit-row-top">
+                                <span class="role-badge{% if entry.is_alert %} role-badge-danger{% endif %}">
+                                    {{ entry.get_action_display }}
+                                </span>
+
+                                <span class="audit-actor">
+                                    {% if entry.actor %}
+                                        <a
+                                            href="{% if entry.actor == user %}{% url 'profile' %}{% else %}{% url 'user_profile' entry.actor.username %}{% endif %}"
+                                            class="mono inline-folder-link"
+                                        >@{{ entry.actor.username }}</a>
+                                    {% elif entry.actor_username %}
+                                        <span class="mono">@{{ entry.actor_username }}</span>
+                                    {% else %}
+                                        <span class="muted">anonymous</span>
+                                    {% endif %}
+                                </span>
+
+                                {% if entry.target_name %}
+                                    <span class="audit-target">
+                                        {% if entry.target_type %}<span class="muted">{{ entry.target_type }}</span> {% endif %}
+                                        <strong>{{ entry.target_name }}</strong>
+                                    </span>
+                                {% endif %}
+                            </div>
+
+                            {% if entry.detail_pairs %}
+                                <div class="audit-details muted mono">
+                                    {% for key, val in entry.detail_pairs %}
+                                        <span class="audit-detail-item">{{ key }}: {{ val }}</span>
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
+                        </div>
+
+                        <div class="audit-row-meta muted mono">
+                            <span>{{ entry.created_at|date:"M j, Y, H:i:s" }} UTC</span>
+                            {% if entry.ip_address %}
+                                <span>{{ entry.ip_address }}</span>
+                            {% endif %}
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+        </section>
+
+        {% include "partials/pagination.html" %}
+    {% else %}
+        <section class="panel empty-state">
+            {% if query or action or category != 'all' %}
+                <p class="muted">No audit events matched your current filters.</p>
+                <a href="{% url 'audit_log' %}" class="btn btn-ghost">Show all events</a>
+            {% else %}
+                <p class="muted">No activity recorded yet.</p>
+            {% endif %}
+        </section>
+    {% endif %}
+</main>
+{% endblock %}

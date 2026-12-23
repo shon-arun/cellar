@@ -1562,3 +1562,82 @@ a.page-link:hover {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
+
+/* Audit log */
+.filter-select {
+    font-family: inherit;
+    font-size: 0.875rem;
+    padding: 0.5rem 0.7rem;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.filter-select:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.role-badge-danger {
+    color: var(--danger-text);
+    background: var(--danger-bg);
+    border-color: var(--danger-border);
+}
+
+.audit-row {
+    align-items: flex-start;
+}
+
+.audit-row-top {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.audit-actor {
+    font-size: 0.875rem;
+}
+
+.audit-target {
+    font-size: 0.875rem;
+    word-break: break-word;
+}
+
+.audit-details {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.9rem;
+    margin-top: 0.35rem;
+    font-size: 0.76rem;
+}
+
+.audit-row-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.15rem;
+    flex-shrink: 0;
+    font-size: 0.78rem;
+    white-space: nowrap;
+}
+
+@media (max-width: 700px) {
+    .audit-filter-form {
+        flex-wrap: wrap;
+    }
+
+    .filter-select {
+        flex: 1 1 100%;
+    }
+
+    .audit-row-meta {
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: center;
+        width: 100%;
+    }
+}
