@@ -4,6 +4,7 @@ from pathlib import Path
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
 from django.db.models import Q
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -14,6 +15,8 @@ from .forms import FileEditForm, FileUploadForm
 from .models import VaultFile, Visibility
 
 # Create your views here.
+FILES_PER_PAGE = 20
+
 def get_visible_files_queryset(user):
     if user.is_superuser:
         return VaultFile.objects.all()
@@ -45,12 +48,38 @@ def _sanitize_filename(name: str) -> str:
 
 @login_required
 def file_list(request):
+    query = request.GET.get('q', '').strip()
+    visibility = request.GET.get('visibility', 'all').strip().lower()
+    if visibility not in ('all', Visibility.PRIVATE, Visibility.SHARED):
+        visibility = 'all'
+
     files = (
         get_visible_files_queryset(request.user)
         .select_related('owner')
         .order_by('-created_at')
     )
-    return render(request, 'vault/file_list.html', {'files': files})
+
+    if visibility in (Visibility.PRIVATE, Visibility.SHARED):
+        files = files.filter(visibility=visibility)
+
+    if query:
+        files = files.filter(
+            Q(original_name__icontains=query) | Q(description__icontains=query)
+        )
+
+    paginator = Paginator(files, FILES_PER_PAGE)
+    page_obj = paginator.get_page(request.GET.get('page'))
+    page_range = list(
+        paginator.get_elided_page_range(page_obj.number, on_each_side=1, on_ends=1)
+    )
+
+    context = {
+        'page_obj': page_obj,
+        'page_range': page_range,
+        'query': query,
+        'visibility': visibility,
+    }
+    return render(request, 'vault/file_list.html', context)
 
 
 @login_required
