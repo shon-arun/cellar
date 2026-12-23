@@ -20,6 +20,7 @@ urlpatterns = [
     path('folders/<uuid:folder_id>/delete/', views.folder_delete, name='folder_delete'),
     path('<uuid:file_id>/', views.file_detail, name='file_detail'),
     path('<uuid:file_id>/download/', views.file_download, name='file_download'),
+    path('<uuid:file_id>/preview/', views.file_preview, name='file_preview'),
     path('<uuid:file_id>/edit/', views.file_edit, name='file_edit'),
     path('<uuid:file_id>/passphrase/', views.file_passphrase, name='file_passphrase'),
     path('<uuid:file_id>/trash/', views.file_trash, name='file_trash'),

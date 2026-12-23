@@ -9,12 +9,18 @@ from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Q, Sum
 from django.db.models.functions import Lower
-from django.http import FileResponse, Http404, JsonResponse
+from django.http import (
+    FileResponse,
+    Http404,
+    HttpResponse,
+    HttpResponseNotAllowed,
+    JsonResponse,
+)
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.urls import reverse
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_http_methods, require_POST
 
 from .crypto import (
     VaultPassphraseError,
@@ -43,6 +49,14 @@ from .models import (
     Visibility,
     get_trash_cutoff,
     get_trash_retention_days,
+)
+from .previews import (
+    MAX_IMAGE_PREVIEW_BYTES,
+    PREVIEW_HEADER_READ_SIZE,
+    PrefixedReader,
+    detect_raster_image_mime,
+    is_image_too_large_for_preview,
+    is_previewable_image,
 )
 
 from core.audit import log_event
@@ -501,6 +515,9 @@ def file_detail(request, file_id):
         ),
         'trash_retention_days': get_trash_retention_days(),
         'unlock_form': FileUnlockForm() if vault_file.is_passphrase_locked else None,
+        'can_preview_image': is_previewable_image(vault_file),
+        'image_too_large_for_preview': is_image_too_large_for_preview(vault_file),
+        'max_image_preview_bytes': MAX_IMAGE_PREVIEW_BYTES,
     }
     return render(request, 'vault/file_detail.html', context)
 
@@ -607,6 +624,126 @@ def file_download(request, file_id):
     response['Content-Length'] = str(vault_file.size_bytes)
     response['X-Content-Type-Options'] = 'nosniff'
     response['Cache-Control'] = 'private, no-store'
+    return response
+
+@login_required
+@require_http_methods(['GET', 'HEAD', 'POST'])
+def file_preview(request, file_id):
+    vault_file = get_accessible_file_or_404(request.user, file_id)
+    if not is_previewable_image(vault_file):
+        raise Http404('Image preview is not available for this file.')
+
+    if vault_file.is_passphrase_locked:
+        if request.method != 'POST':
+            response = JsonResponse(
+                {'error': 'Passphrase unlock requires a POST request.'},
+                status=405,
+            )
+            response['Allow'] = 'POST'
+            response['Cache-Control'] = 'private, no-store'
+            return response
+
+        form = FileUnlockForm(request.POST)
+        if not form.is_valid():
+            error_msg = (
+                form.errors['passphrase'][0]
+                if 'passphrase' in form.errors
+                else 'Please enter the passphrase.'
+            )
+            response = JsonResponse({'error': error_msg}, status=400)
+            response['Cache-Control'] = 'private, no-store'
+            return response
+
+        try:
+            stream = open_decrypted_stream(
+                vault_file.id,
+                bytes(vault_file.wrapped_dek),
+                bytes(vault_file.dek_nonce),
+                passphrase=form.cleaned_data['passphrase'],
+            )
+        except VaultPassphraseError:
+            log_event(
+                AuditAction.VAULT_FILE_UNLOCK_FAILED,
+                request=request,
+                target_type='file',
+                target_id=vault_file.id,
+                target_name=vault_file.original_name,
+                details={
+                    'owner': vault_file.owner.username,
+                    'visibility': vault_file.visibility,
+                    'context': 'preview',
+                },
+            )
+            response = JsonResponse({'error': 'Incorrect passphrase.'}, status=403)
+            response['Cache-Control'] = 'private, no-store'
+            return response
+        except FileNotFoundError as exc:
+            raise Http404('Encrypted file payload is missing.') from exc
+    else:
+        if request.method not in ('GET', 'HEAD'):
+            return HttpResponseNotAllowed(['GET', 'HEAD'])
+
+        try:
+            stream = open_decrypted_stream(
+                vault_file.id,
+                bytes(vault_file.wrapped_dek),
+                bytes(vault_file.dek_nonce),
+            )
+        except FileNotFoundError as exc:
+            raise Http404('Encrypted file payload is missing.') from exc
+
+    try:
+        header = stream.read(PREVIEW_HEADER_READ_SIZE)
+        mime_type = detect_raster_image_mime(header)
+    except BaseException:
+        stream.close()
+        raise
+
+    if mime_type is None:
+        stream.close()
+        if vault_file.is_passphrase_locked:
+            response = JsonResponse(
+                {'error': 'File contents are not a supported raster image.'},
+                status=415,
+            )
+            response['Cache-Control'] = 'private, no-store'
+            return response
+        response = HttpResponse(
+            'File contents are not a supported raster image.',
+            status=415,
+            content_type='text/plain; charset=utf-8',
+        )
+        response['Cache-Control'] = 'private, no-store'
+        return response
+
+    preview_details = {
+        'owner': vault_file.owner.username,
+        'visibility': vault_file.visibility,
+        'size_bytes': vault_file.size_bytes,
+        'content_type': mime_type,
+    }
+    if vault_file.is_passphrase_locked:
+        preview_details['passphrase_locked'] = True
+
+    log_event(
+        AuditAction.VAULT_FILE_PREVIEW,
+        request=request,
+        target_type='file',
+        target_id=vault_file.id,
+        target_name=vault_file.original_name,
+        details=preview_details,
+    )
+
+    response = FileResponse(
+        PrefixedReader(header, stream),
+        as_attachment=False,
+        filename=vault_file.original_name,
+        content_type=mime_type,
+    )
+    response['Content-Length'] = str(vault_file.size_bytes)
+    response['X-Content-Type-Options'] = 'nosniff'
+    response['Cache-Control'] = 'private, no-store'
+    response['Content-Security-Policy'] = "default-src 'none'; sandbox"
     return response
 
 
