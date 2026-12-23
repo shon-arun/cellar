@@ -1,18 +1,27 @@
 import uuid
 from pathlib import Path
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Q
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from .crypto import delete_vault_file, encrypt_stream_to_file, open_decrypted_stream
-from .forms import FileEditForm, FileUploadForm
-from .models import VaultFile, Visibility
+from .forms import (
+    FileEditForm,
+    FileUploadForm,
+    FolderForm,
+    get_assignable_folders_queryset,
+    get_or_create_tags,
+)
+from .models import Folder, Tag, VaultFile, Visibility
 
 # Create your views here.
 FILES_PER_PAGE = 20
@@ -25,11 +34,42 @@ def get_visible_files_queryset(user):
     )
 
 
+def get_visible_folders_queryset(user):
+    if user.is_superuser:
+        return Folder.objects.all()
+    return Folder.objects.filter(
+        Q(owner=user) | Q(visibility=Visibility.SHARED)
+    )
+
+
 def get_accessible_file_or_404(user, file_id):
     return get_object_or_404(
-        get_visible_files_queryset(user).select_related('owner', 'folder'),
+        get_visible_files_queryset(user)
+        .select_related('owner', 'folder')
+        .prefetch_related('tags'),
         pk=file_id,
     )
+
+
+def get_accessible_folder_or_404(user, folder_id):
+    return get_object_or_404(
+        get_visible_folders_queryset(user).select_related('owner', 'parent'),
+        pk=folder_id,
+    )
+
+
+def _parse_folder_param(raw_value):
+    try:
+        return uuid.UUID(str(raw_value))
+    except (ValueError, TypeError) as exc:
+        raise Http404('Invalid folder ID.') from exc
+
+
+def _vault_folder_url(folder_id=None) -> str:
+    base = reverse('vault:file_list')
+    if folder_id:
+        return f'{base}?{urlencode({"folder": str(folder_id)})}'
+    return base
 
 
 def can_manage_file(user, vault_file) -> bool:
@@ -41,6 +81,15 @@ def require_file_manage_permission(user, vault_file) -> None:
         raise PermissionDenied("You don't have permission to modify this file.")
 
 
+def can_manage_folder(user, folder) -> bool:
+    return user.is_superuser or folder.owner_id == user.id
+
+
+def require_folder_manage_permission(user, folder) -> None:
+    if not can_manage_folder(user, folder):
+        raise PermissionDenied("You don't have permission to modify this folder.")
+
+
 def _sanitize_filename(name: str) -> str:
     cleaned = Path(name or '').name.replace('\x00', '').replace('\r', '').replace('\n', '').strip()
     return (cleaned or 'untitled')[:255]
@@ -49,13 +98,26 @@ def _sanitize_filename(name: str) -> str:
 @login_required
 def file_list(request):
     query = request.GET.get('q', '').strip()
+    tag_slug = request.GET.get('tag', '').strip().lower()
+    folder_param = request.GET.get('folder', '').strip()
     visibility = request.GET.get('visibility', 'all').strip().lower()
     if visibility not in ('all', Visibility.PRIVATE, Visibility.SHARED):
         visibility = 'all'
 
+    visible_files = get_visible_files_queryset(request.user)
+    visible_folders = get_visible_folders_queryset(request.user)
+
+    current_folder = None
+    if folder_param:
+        folder_uuid = _parse_folder_param(folder_param)
+        current_folder = get_accessible_folder_or_404(request.user, folder_uuid)
+
+    is_global_filter = bool(query or tag_slug)
+
     files = (
-        get_visible_files_queryset(request.user)
-        .select_related('owner')
+        visible_files
+        .select_related('owner', 'folder')
+        .prefetch_related('tags')
         .order_by('-created_at')
     )
 
@@ -66,6 +128,35 @@ def file_list(request):
         files = files.filter(
             Q(original_name__icontains=query) | Q(description__icontains=query)
         )
+
+    if tag_slug:
+        files = files.filter(tags__slug=tag_slug)
+
+    if is_global_filter:
+        subfolders = []
+        breadcrumbs = []
+    else:
+        files = files.filter(folder=current_folder)
+        subfolders = (
+            visible_folders
+            .filter(parent=current_folder)
+            .select_related('owner')
+            .order_by('name')
+        )
+        if visibility in (Visibility.PRIVATE, Visibility.SHARED):
+            subfolders = subfolders.filter(visibility=visibility)
+        breadcrumbs = current_folder.get_ancestors() if current_folder else []
+
+    # Scope tag chips to files visible to this user (and active visibility tab).
+    tag_source = (
+        visible_files.filter(visibility=visibility)
+        if visibility in (Visibility.PRIVATE, Visibility.SHARED)
+        else visible_files
+    )
+    available_tags = list(
+        Tag.objects.filter(files__in=tag_source).distinct().order_by('name')
+    )
+    active_tag = next((t for t in available_tags if t.slug == tag_slug), None)
 
     paginator = Paginator(files, FILES_PER_PAGE)
     page_obj = paginator.get_page(request.GET.get('page'))
@@ -78,6 +169,16 @@ def file_list(request):
         'page_range': page_range,
         'query': query,
         'visibility': visibility,
+        'current_folder': current_folder,
+        'can_manage_current_folder': (
+            can_manage_folder(request.user, current_folder) if current_folder else False
+        ),
+        'breadcrumbs': breadcrumbs,
+        'subfolders': subfolders,
+        'is_global_filter': is_global_filter,
+        'available_tags': available_tags,
+        'active_tag_slug': tag_slug,
+        'active_tag': active_tag,
     }
     return render(request, 'vault/file_list.html', context)
 
@@ -85,25 +186,30 @@ def file_list(request):
 @login_required
 def file_upload(request):
     if request.method == 'POST':
-        form = FileUploadForm(request.POST, request.FILES)
+        form = FileUploadForm(request.POST, request.FILES, user=request.user)
         if form.is_valid():
             uploaded_file = form.cleaned_data['file']
+            tag_pairs = form.cleaned_data['tags_input']
             file_uuid = uuid.uuid4()
             blob = encrypt_stream_to_file(uploaded_file, file_uuid)
 
             try:
-                vault_file = VaultFile.objects.create(
-                    id=file_uuid,
-                    owner=request.user,
-                    original_name=_sanitize_filename(uploaded_file.name),
-                    description=form.cleaned_data['description'].strip(),
-                    size_bytes=blob.size_bytes,
-                    visibility=form.cleaned_data['visibility'],
-                    wrapped_dek=blob.wrapped_dek,
-                    dek_nonce=blob.dek_nonce,
-                    key_version=blob.key_version,
-                    sha256=blob.sha256,
-                )
+                with transaction.atomic():
+                    vault_file = VaultFile.objects.create(
+                        id=file_uuid,
+                        owner=request.user,
+                        folder=form.cleaned_data['folder'],
+                        original_name=_sanitize_filename(uploaded_file.name),
+                        description=form.cleaned_data['description'].strip(),
+                        size_bytes=blob.size_bytes,
+                        visibility=form.cleaned_data['visibility'],
+                        wrapped_dek=blob.wrapped_dek,
+                        dek_nonce=blob.dek_nonce,
+                        key_version=blob.key_version,
+                        sha256=blob.sha256,
+                    )
+                    if tag_pairs:
+                        vault_file.tags.set(get_or_create_tags(tag_pairs))
             except BaseException:
                 delete_vault_file(file_uuid)
                 raise
@@ -111,7 +217,17 @@ def file_upload(request):
             messages.success(request, f'Uploaded "{vault_file.original_name}".')
             return redirect('vault:file_detail', file_id=vault_file.id)
     else:
-        form = FileUploadForm()
+        initial = {}
+        folder_param = request.GET.get('folder', '').strip()
+        if folder_param:
+            folder_uuid = _parse_folder_param(folder_param)
+            target_folder = get_assignable_folders_queryset(request.user).filter(
+                pk=folder_uuid
+            ).first()
+            if target_folder:
+                initial['folder'] = target_folder.id
+                initial['visibility'] = target_folder.visibility
+        form = FileUploadForm(user=request.user, initial=initial)
 
     return render(request, 'vault/file_upload.html', {'form': form})
 
@@ -119,8 +235,10 @@ def file_upload(request):
 @login_required
 def file_detail(request, file_id):
     vault_file = get_accessible_file_or_404(request.user, file_id)
+    breadcrumbs = vault_file.folder.get_ancestors() if vault_file.folder else []
     context = {
         'vault_file': vault_file,
+        'breadcrumbs': breadcrumbs,
         'can_manage': can_manage_file(request.user, vault_file),
     }
     return render(request, 'vault/file_detail.html', context)
@@ -150,22 +268,32 @@ def file_download(request, file_id):
     response['Cache-Control'] = 'private, no-store'
     return response
 
+
 @login_required
 def file_edit(request, file_id):
     vault_file = get_accessible_file_or_404(request.user, file_id)
     require_file_manage_permission(request.user, vault_file)
 
     if request.method == 'POST':
-        form = FileEditForm(request.POST, instance=vault_file)
+        form = FileEditForm(
+            request.POST,
+            instance=vault_file,
+            owner=vault_file.owner,
+        )
         if form.is_valid():
-            updated = form.save(commit=False)
-            if updated.folder_id and updated.folder.visibility != updated.visibility:
-                updated.folder = None
-            updated.save()
-            messages.success(request, f'Updated "{updated.original_name}".')
+            with transaction.atomic():
+                updated = form.save()
+                updated.tags.set(get_or_create_tags(form.cleaned_data['tags_input']))
+            if form.auto_moved_to_root:
+                messages.success(
+                    request,
+                    f'Updated "{updated.original_name}" and moved it to root because the previous folder had a different visibility.',
+                )
+            else:
+                messages.success(request, f'Updated "{updated.original_name}".')
             return redirect('vault:file_detail', file_id=updated.id)
     else:
-        form = FileEditForm(instance=vault_file)
+        form = FileEditForm(instance=vault_file, owner=vault_file.owner)
 
     context = {
         'form': form,
@@ -181,6 +309,79 @@ def file_delete(request, file_id):
     require_file_manage_permission(request.user, vault_file)
 
     name = vault_file.original_name
+    folder_id = vault_file.folder_id
     vault_file.delete()
     messages.success(request, f'Deleted "{name}".')
-    return redirect('vault:file_list')
+    return redirect(_vault_folder_url(folder_id))
+
+
+@login_required
+def folder_create(request):
+    folder = Folder(owner=request.user)
+    if request.method == 'POST':
+        form = FolderForm(request.POST, instance=folder, owner=request.user)
+        if form.is_valid():
+            created = form.save()
+            messages.success(request, f'Created folder "{created.name}".')
+            return redirect(_vault_folder_url(created.id))
+    else:
+        initial = {}
+        parent_param = request.GET.get('parent', '').strip()
+        vis_param = request.GET.get('visibility', '').strip().lower()
+        if parent_param:
+            parent_uuid = _parse_folder_param(parent_param)
+            parent_folder = get_assignable_folders_queryset(request.user).filter(
+                pk=parent_uuid
+            ).first()
+            if parent_folder:
+                initial['parent'] = parent_folder.id
+                initial['visibility'] = parent_folder.visibility
+        elif vis_param in (Visibility.PRIVATE, Visibility.SHARED):
+            initial['visibility'] = vis_param
+        form = FolderForm(instance=folder, owner=request.user, initial=initial)
+
+    context = {
+        'form': form,
+        'is_edit': False,
+        'cancel_url': _vault_folder_url(request.GET.get('parent') or None),
+    }
+    return render(request, 'vault/folder_form.html', context)
+
+
+@login_required
+def folder_edit(request, folder_id):
+    folder = get_accessible_folder_or_404(request.user, folder_id)
+    require_folder_manage_permission(request.user, folder)
+
+    if request.method == 'POST':
+        form = FolderForm(request.POST, instance=folder, owner=folder.owner)
+        if form.is_valid():
+            updated = form.save()
+            messages.success(request, f'Updated folder "{updated.name}".')
+            return redirect(_vault_folder_url(updated.id))
+    else:
+        form = FolderForm(instance=folder, owner=folder.owner)
+
+    context = {
+        'form': form,
+        'folder': folder,
+        'is_edit': True,
+        'cancel_url': _vault_folder_url(folder.id),
+    }
+    return render(request, 'vault/folder_form.html', context)
+
+
+@login_required
+@require_POST
+def folder_delete(request, folder_id):
+    folder = get_accessible_folder_or_404(request.user, folder_id)
+    require_folder_manage_permission(request.user, folder)
+
+    name = folder.name
+    parent_id = folder.parent_id
+    folder.delete_and_reparent()
+    messages.success(
+        request,
+        f'Deleted folder "{name}". Its subfolders and files were moved up one level.',
+    )
+    return redirect(_vault_folder_url(parent_id))

@@ -1,8 +1,159 @@
 from pathlib import Path
 
 from django import forms
+from django.db.models import Q
+from django.utils.text import slugify
 
-from .models import VaultFile, Visibility
+from .models import Folder, Tag, VaultFile, Visibility
+
+
+def get_assignable_folders_queryset(owner):
+    """Folders an owner can assign files or subfolders into."""
+    return Folder.objects.filter(
+        Q(visibility=Visibility.SHARED)
+        | Q(owner=owner, visibility=Visibility.PRIVATE)
+    ).order_by('name')
+
+
+def get_descendant_ids(root_id, folders) -> set:
+    children_map = {}
+    for folder in folders:
+        children_map.setdefault(folder.parent_id, []).append(folder.id)
+
+    excluded = {root_id}
+    stack = [root_id]
+    while stack:
+        current = stack.pop()
+        for child_id in children_map.get(current, ()):
+            if child_id not in excluded:
+                excluded.add(child_id)
+                stack.append(child_id)
+    return excluded
+
+
+def build_folder_choices(folders, *, exclude_ids=None):
+    """Build optgrouped (Private / Shared) folder choices with full path labels."""
+    exclude_ids = set(exclude_ids or ())
+    by_id = {folder.id: folder for folder in folders}
+
+    def label_for(folder):
+        parts = [folder.name]
+        seen = {folder.id}
+        parent_id = folder.parent_id
+        while parent_id is not None and parent_id not in seen:
+            parent = by_id.get(parent_id)
+            if parent is None:
+                break
+            parts.append(parent.name)
+            seen.add(parent_id)
+            parent_id = parent.parent_id
+        parts.reverse()
+        return ' / '.join(parts)
+
+    private_choices = []
+    shared_choices = []
+    for folder in folders:
+        if folder.id in exclude_ids:
+            continue
+        pair = (folder.id, label_for(folder))
+        if folder.visibility == Visibility.PRIVATE:
+            private_choices.append(pair)
+        else:
+            shared_choices.append(pair)
+
+    private_choices.sort(key=lambda item: item[1].lower())
+    shared_choices.sort(key=lambda item: item[1].lower())
+
+    choices = [('', 'Root (no folder)')]
+    if private_choices:
+        choices.append(('Private', private_choices))
+    if shared_choices:
+        choices.append(('Shared', shared_choices))
+    return choices
+
+
+def _configure_folder_field(field, owner, *, exclude_root_id=None):
+    qs = get_assignable_folders_queryset(owner)
+    folders = list(qs)
+    exclude_ids = (
+        get_descendant_ids(exclude_root_id, folders)
+        if exclude_root_id is not None
+        else set()
+    )
+    field.queryset = qs.exclude(id__in=exclude_ids) if exclude_ids else qs
+    field.choices = build_folder_choices(folders, exclude_ids=exclude_ids)
+
+
+def parse_tags_input(raw: str) -> list[tuple[str, str]]:
+    """Normalize comma-separated tags into unique (name, slug) pairs."""
+    pairs = []
+    seen_slugs = set()
+    for part in (raw or '').split(','):
+        name = ' '.join(part.strip().lower().split())
+        if not name:
+            continue
+        if len(name) > 50:
+            raise forms.ValidationError(
+                f'Tag "{name[:20]}..." is too long (max 50 characters).'
+            )
+        slug = slugify(name)
+        if not slug:
+            continue
+        if len(slug) > 60:
+            raise forms.ValidationError(
+                f'Tag "{name[:20]}..." is too long (max 60 characters).'
+            )
+        if slug not in seen_slugs:
+            seen_slugs.add(slug)
+            pairs.append((name, slug))
+    return pairs
+
+
+def get_or_create_tags(tag_pairs: list[tuple[str, str]]) -> list[Tag]:
+    tags = []
+    for name, slug in tag_pairs:
+        tag, _ = Tag.objects.get_or_create(slug=slug, defaults={'name': name})
+        tags.append(tag)
+    return tags
+
+
+class FolderForm(forms.ModelForm):
+    parent = forms.ModelChoiceField(
+        queryset=Folder.objects.none(),
+        required=False,
+        label='Parent folder',
+    )
+
+    class Meta:
+        model = Folder
+        fields = ['name', 'visibility', 'parent']
+        labels = {
+            'name': 'Folder name',
+        }
+        widgets = {
+            'name': forms.TextInput(attrs={'placeholder': 'e.g. Receipts'}),
+        }
+
+    def __init__(self, *args, owner, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.owner = owner
+        self.instance.owner = owner
+
+        is_edit = not self.instance._state.adding
+        if is_edit:
+            self.fields.pop('visibility', None)
+
+        _configure_folder_field(
+            self.fields['parent'],
+            owner,
+            exclude_root_id=self.instance.id if is_edit else None,
+        )
+
+    def clean_name(self):
+        name = self.cleaned_data.get('name', '').strip()
+        if not name:
+            raise forms.ValidationError('Please enter a folder name.')
+        return name
 
 
 class FileUploadForm(forms.Form):
@@ -10,6 +161,16 @@ class FileUploadForm(forms.Form):
     visibility = forms.ChoiceField(
         choices=Visibility.choices,
         initial=Visibility.PRIVATE,
+    )
+    folder = forms.ModelChoiceField(
+        queryset=Folder.objects.none(),
+        required=False,
+        label='Folder',
+    )
+    tags_input = forms.CharField(
+        required=False,
+        label='Tags',
+        widget=forms.TextInput(attrs={'placeholder': 'taxes, 2026, receipts'}),
     )
     description = forms.CharField(
         required=False,
@@ -21,10 +182,47 @@ class FileUploadForm(forms.Form):
         ),
     )
 
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
+        _configure_folder_field(self.fields['folder'], user)
+
+    def clean_tags_input(self):
+        return parse_tags_input(self.cleaned_data.get('tags_input', ''))
+
+    def clean(self):
+        cleaned_data = super().clean()
+        folder = cleaned_data.get('folder')
+        visibility = cleaned_data.get('visibility')
+        if folder and visibility:
+            if folder.visibility != visibility:
+                self.add_error(
+                    'folder',
+                    'Folder visibility must match the file visibility.',
+                )
+            elif visibility == Visibility.PRIVATE and folder.owner_id != self.user.id:
+                self.add_error(
+                    'folder',
+                    'Private files can only be placed in your own private folders.',
+                )
+        return cleaned_data
+
+
 class FileEditForm(forms.ModelForm):
+    folder = forms.ModelChoiceField(
+        queryset=Folder.objects.none(),
+        required=False,
+        label='Folder',
+    )
+    tags_input = forms.CharField(
+        required=False,
+        label='Tags',
+        widget=forms.TextInput(attrs={'placeholder': 'taxes, 2026, receipts'}),
+    )
+
     class Meta:
         model = VaultFile
-        fields = ['original_name', 'visibility', 'description']
+        fields = ['original_name', 'visibility', 'folder', 'description']
         labels = {
             'original_name': 'File name',
         }
@@ -37,10 +235,41 @@ class FileEditForm(forms.ModelForm):
             ),
         }
 
+    def __init__(self, *args, owner, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.owner = owner
+        self._initial_folder_id = self.instance.folder_id
+        self.auto_moved_to_root = False
+        _configure_folder_field(self.fields['folder'], owner)
+        if not self.is_bound and not self.instance._state.adding:
+            self.fields['tags_input'].initial = ', '.join(
+                tag.name for tag in self.instance.tags.all()
+            )
+
     def clean_original_name(self):
         raw = self.cleaned_data.get('original_name', '')
         cleaned = Path(raw).name.replace('\x00', '').replace('\r', '').replace('\n', '').strip()
         if not cleaned or cleaned in ('.', '..'):
             raise forms.ValidationError('Please enter a valid file name.')
         return cleaned[:255]
-    
+
+    def clean_tags_input(self):
+        return parse_tags_input(self.cleaned_data.get('tags_input', ''))
+
+    def clean(self):
+        cleaned_data = super().clean()
+        folder = cleaned_data.get('folder')
+        visibility = cleaned_data.get('visibility')
+
+        # If visibility changed while leaving the old folder selected, move cleanly to root.
+        if (
+            folder
+            and visibility
+            and folder.visibility != visibility
+            and folder.id == self._initial_folder_id
+            and 'visibility' in self.changed_data
+        ):
+            cleaned_data['folder'] = None
+            self.auto_moved_to_root = True
+
+        return cleaned_data
