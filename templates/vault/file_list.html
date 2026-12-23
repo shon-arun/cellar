@@ -6,13 +6,13 @@
 <main class="container">
     {% if breadcrumbs %}
         <nav class="vault-breadcrumbs" aria-label="Folder breadcrumb">
-            <a href="{% url 'vault:file_list' %}{% if show_all_users %}?scope=all{% endif %}">Vault</a>
+            <a href="{% if show_all_users or is_custom_sort or visibility != 'all' %}{% querystring folder=None page=None %}{% else %}{% url 'vault:file_list' %}{% endif %}">Vault</a>
             {% for crumb in breadcrumbs %}
                 <span class="crumb-sep" aria-hidden="true">/</span>
                 {% if forloop.last %}
                     <span class="crumb-current" aria-current="page">{{ crumb.name }}</span>
                 {% else %}
-                    <a href="{% url 'vault:file_list' %}?folder={{ crumb.id }}{% if show_all_users %}&amp;scope=all{% endif %}">{{ crumb.name }}</a>
+                    <a href="{% querystring folder=crumb.id page=None %}">{{ crumb.name }}</a>
                 {% endif %}
             {% endfor %}
         </nav>
@@ -93,7 +93,7 @@
         <div class="vault-filters-group">
             <div class="filter-tabs" role="tablist" aria-label="Filter by visibility">
                 <a
-                    href="{% if query or active_tag_slug or show_all_users %}{% querystring visibility=None folder=None page=None %}{% else %}{% url 'vault:file_list' %}{% endif %}"
+                    href="{% if query or active_tag_slug or show_all_users or is_custom_sort %}{% querystring visibility=None folder=None page=None %}{% else %}{% url 'vault:file_list' %}{% endif %}"
                     class="filter-tab{% if visibility == 'all' %} is-active{% endif %}"
                     {% if visibility == 'all' %}aria-current="page"{% endif %}
                 >All</a>
@@ -112,7 +112,7 @@
             {% if user.is_superuser %}
                 {% if show_all_users %}
                     <a
-                        href="{% if query or active_tag_slug or visibility != 'all' %}{% querystring scope=None folder=None page=None %}{% else %}{% url 'vault:file_list' %}{% endif %}"
+                        href="{% if query or active_tag_slug or visibility != 'all' or is_custom_sort %}{% querystring scope=None folder=None page=None %}{% else %}{% url 'vault:file_list' %}{% endif %}"
                         class="scope-toggle is-active"
                         aria-pressed="true"
                         title="Showing all users' files. Click to return to your own + shared files."
@@ -128,29 +128,65 @@
             {% endif %}
         </div>
 
-        <form method="get" class="search-bar" role="search">
-            {% if visibility != 'all' %}
-                <input type="hidden" name="visibility" value="{{ visibility }}">
-            {% endif %}
-            {% if active_tag_slug %}
-                <input type="hidden" name="tag" value="{{ active_tag_slug }}">
-            {% endif %}
-            {% if show_all_users %}
-                <input type="hidden" name="scope" value="all">
-            {% endif %}
-            <input
-                type="search"
-                name="q"
-                value="{{ query }}"
-                placeholder="Search all folders..."
-                aria-label="Search vault files"
-                class="search-input"
-            >
-            <button type="submit" class="btn btn-ghost">Search</button>
-            {% if query %}
-                <a href="{% querystring q=None page=None %}" class="btn btn-ghost">Clear</a>
-            {% endif %}
-        </form>
+        <div class="vault-toolbar-controls">
+            <form method="get" class="sort-form">
+                {% if visibility != 'all' %}
+                    <input type="hidden" name="visibility" value="{{ visibility }}">
+                {% endif %}
+                {% if active_tag_slug %}
+                    <input type="hidden" name="tag" value="{{ active_tag_slug }}">
+                {% endif %}
+                {% if show_all_users %}
+                    <input type="hidden" name="scope" value="all">
+                {% endif %}
+                {% if query %}
+                    <input type="hidden" name="q" value="{{ query }}">
+                {% endif %}
+                {% if current_folder and not is_global_filter %}
+                    <input type="hidden" name="folder" value="{{ current_folder.id }}">
+                {% endif %}
+                <select
+                    name="sort"
+                    aria-label="Sort files"
+                    class="filter-select"
+                    onchange="this.form.submit()"
+                >
+                    {% for value, label in sort_choices %}
+                        <option value="{{ value }}"{% if sort == value %} selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+                <noscript>
+                    <button type="submit" class="btn btn-ghost">Sort</button>
+                </noscript>
+            </form>
+
+            <form method="get" class="search-bar" role="search">
+                {% if visibility != 'all' %}
+                    <input type="hidden" name="visibility" value="{{ visibility }}">
+                {% endif %}
+                {% if active_tag_slug %}
+                    <input type="hidden" name="tag" value="{{ active_tag_slug }}">
+                {% endif %}
+                {% if show_all_users %}
+                    <input type="hidden" name="scope" value="all">
+                {% endif %}
+                {% if is_custom_sort %}
+                    <input type="hidden" name="sort" value="{{ sort }}">
+                {% endif %}
+                <input
+                    type="search"
+                    name="q"
+                    value="{{ query }}"
+                    placeholder="Search all folders..."
+                    aria-label="Search vault files"
+                    class="search-input"
+                >
+                <button type="submit" class="btn btn-ghost">Search</button>
+                {% if query %}
+                    <a href="{% querystring q=None page=None %}" class="btn btn-ghost">Clear</a>
+                {% endif %}
+            </form>
+        </div>
     </div>
 
     {% if show_all_users %}
@@ -187,7 +223,7 @@
             <ul class="file-list">
                 {% for folder in subfolders %}
                     <li class="file-row folder-row">
-                        <a href="{% url 'vault:file_list' %}?folder={{ folder.id }}{% if show_all_users %}&amp;scope=all{% endif %}" class="file-row-main folder-row-link">
+                        <a href="{% querystring folder=folder.id page=None %}" class="file-row-main folder-row-link">
                             <svg class="folder-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>
                             </svg>
@@ -223,13 +259,13 @@
                                 {{ file.created_at|date:"M j, Y" }}
                                 {% if is_global_filter and file.folder %}
                                     &middot;
-                                    <a href="{% url 'vault:file_list' %}?folder={{ file.folder.id }}{% if show_all_users %}&amp;scope=all{% endif %}" class="inline-folder-link">{{ file.folder.name }}</a>
+                                    <a href="{% querystring folder=file.folder.id q=None tag=None page=None %}" class="inline-folder-link">{{ file.folder.name }}</a>
                                 {% endif %}
                             </span>
                             {% if file.tags.all %}
                                 <div class="row-tags">
                                     {% for tag in file.tags.all %}
-                                        <a href="{% url 'vault:file_list' %}?tag={{ tag.slug }}{% if show_all_users %}&amp;scope=all{% endif %}" class="tag-chip tag-chip-sm">#{{ tag.name }}</a>
+                                        <a href="{% querystring tag=tag.slug folder=None page=None %}" class="tag-chip tag-chip-sm">#{{ tag.name }}</a>
                                     {% endfor %}
                                 </div>
                             {% endif %}
@@ -255,7 +291,7 @@
                 <p class="muted">
                     No {% if visibility != 'all' %}{{ visibility }} {% endif %}files matched{% if query %} "{{ query }}"{% endif %}{% if active_tag_slug %} tagged #{{ active_tag.name|default:active_tag_slug }}{% endif %}.
                 </p>
-                <a href="{% url 'vault:file_list' %}{% if show_all_users %}?scope=all{% endif %}" class="btn btn-ghost">Show all files</a>
+                <a href="{% if show_all_users or is_custom_sort %}{% querystring visibility=None q=None tag=None folder=None page=None %}{% else %}{% url 'vault:file_list' %}{% endif %}" class="btn btn-ghost">Show all files</a>
             {% elif current_folder %}
                 <p class="muted">This folder is empty.</p>
                 <a href="{% url 'vault:file_upload' %}?folder={{ current_folder.id }}" class="btn btn-primary">Upload file here</a>

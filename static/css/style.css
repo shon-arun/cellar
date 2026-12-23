@@ -1742,3 +1742,30 @@ a.page-link:hover {
 .stat-card-danger .stat-value {
     color: var(--danger-text);
 }
+
+/* Vault sort & search controls */
+.vault-toolbar-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.sort-form {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.sort-form .filter-select {
+    height: 36px;
+    padding: 0 0.7rem;
+}
+
+@media (max-width: 700px) {
+    .vault-toolbar-controls,
+    .sort-form,
+    .sort-form .filter-select {
+        width: 100%;
+    }
+}
