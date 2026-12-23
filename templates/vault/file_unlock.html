@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+
+{% block title %}Unlock {{ vault_file.original_name }} — cellar{% endblock %}
+
+{% block content %}
+<main class="container">
+    {% if breadcrumbs %}
+        <nav class="vault-breadcrumbs" aria-label="Folder breadcrumb">
+            <a href="{% url 'vault:file_list' %}{% if is_other_users_private %}?scope=all{% endif %}">Vault</a>
+            {% for crumb in breadcrumbs %}
+                <span class="crumb-sep" aria-hidden="true">/</span>
+                <a href="{% url 'vault:file_list' %}?folder={{ crumb.id }}{% if is_other_users_private %}&amp;scope=all{% endif %}">{{ crumb.name }}</a>
+            {% endfor %}
+            <span class="crumb-sep" aria-hidden="true">/</span>
+            <a href="{% url 'vault:file_detail' vault_file.id %}">{{ vault_file.original_name }}</a>
+            <span class="crumb-sep" aria-hidden="true">/</span>
+            <span class="crumb-current" aria-current="page">Unlock</span>
+        </nav>
+    {% else %}
+        <div class="breadcrumb-back">
+            <a href="{% url 'vault:file_detail' vault_file.id %}" class="nav-link">&larr; Back to file</a>
+        </div>
+    {% endif %}
+
+    <div class="page-header">
+        <h1>Unlock &amp; download</h1>
+        <p class="muted">This file is protected by an additional passphrase. Enter it to decrypt and start the download.</p>
+    </div>
+
+    {% if is_other_users_private %}
+        <div class="scope-banner panel-narrow" role="status">
+            <span><strong>Superuser access:</strong> this is a private file owned by <span class="mono">@{{ vault_file.owner.username }}</span>. Even administrators need the passphrase to decrypt it.</span>
+        </div>
+    {% endif %}
+
+    <section class="panel panel-narrow">
+        <div class="file-detail-header">
+            <div class="file-detail-title">
+                <h1>{{ vault_file.original_name }}</h1>
+                <span class="role-badge">Locked</span>
+                <span class="role-badge">{{ vault_file.get_visibility_display }}</span>
+            </div>
+        </div>
+
+        <dl class="meta-list">
+            <div class="meta-row">
+                <dt>Size</dt>
+                <dd class="mono">{{ vault_file.size_bytes|filesizeformat }}</dd>
+            </div>
+            <div class="meta-row">
+                <dt>Owner</dt>
+                <dd class="mono">@{{ vault_file.owner.username }}</dd>
+            </div>
+        </dl>
+
+        <form
+            action="{% url 'vault:file_download' vault_file.id %}"
+            method="post"
+            class="stack-form profile-meta"
+        >
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+                <div class="alert" role="alert">
+                    {% for error in form.non_field_errors %}
+                        <div>{{ error }}</div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <div class="field">
+                <label for="{{ form.passphrase.id_for_label }}">Passphrase</label>
+                {{ form.passphrase }}
+                {% for error in form.passphrase.errors %}
+                    <span class="field-error">{{ error }}</span>
+                {% endfor %}
+                <span class="field-hint">Forgotten passphrases cannot be recovered. Failed unlock attempts are recorded in the audit log.</span>
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Unlock &amp; download</button>
+                <a href="{% url 'vault:file_detail' vault_file.id %}" class="btn btn-ghost">Cancel</a>
+            </div>
+        </form>
+
+        {% if can_manage %}
+            <div class="profile-footer">
+                <span class="muted">Need to change or remove this file's passphrase?</span>
+                <a href="{% url 'vault:file_passphrase' vault_file.id %}" class="btn btn-ghost btn-sm">Manage passphrase</a>
+            </div>
+        {% endif %}
+    </section>
+</main>
+{% endblock %}

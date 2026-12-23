@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+
+{% block title %}Passphrase — {{ vault_file.original_name }} — cellar{% endblock %}
+
+{% block content %}
+<main class="container">
+    <div class="breadcrumb-back">
+        <a href="{% url 'vault:file_detail' vault_file.id %}" class="nav-link">&larr; Back to file</a>
+    </div>
+
+    <div class="page-header">
+        <h1>Manage passphrase</h1>
+        <p class="muted">
+            <span class="mono">{{ vault_file.original_name }}</span>
+            &middot;
+            {% if vault_file.is_passphrase_locked %}
+                Currently passphrase-locked. Key changes re-wrap the file key without modifying the encrypted blob on disk.
+            {% else %}
+                Currently using standard vault encryption. Add a passphrase to require it on every download.
+            {% endif %}
+        </p>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags }} panel-narrow" role="status">
+                {{ message }}
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    {% if is_other_users_private %}
+        <div class="scope-banner panel-narrow" role="status">
+            <span><strong>Superuser access:</strong> managing lock settings for a private file owned by <span class="mono">@{{ vault_file.owner.username }}</span>.</span>
+        </div>
+    {% endif %}
+
+    {% if not vault_file.is_passphrase_locked %}
+        <section class="panel panel-narrow">
+            <h2 class="panel-title">Add passphrase lock</h2>
+            <p class="muted">Require a passphrase (minimum 8 characters) to decrypt and download this file.</p>
+
+            <form method="post" class="stack-form profile-meta">
+                {% csrf_token %}
+
+                {% if lock_form.non_field_errors %}
+                    <div class="alert" role="alert">
+                        {% for error in lock_form.non_field_errors %}
+                            <div>{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+
+                <div class="field">
+                    <label for="{{ lock_form.new_passphrase.id_for_label }}">Passphrase</label>
+                    {{ lock_form.new_passphrase }}
+                    {% for error in lock_form.new_passphrase.errors %}
+                        <span class="field-error">{{ error }}</span>
+                    {% endfor %}
+                </div>
+
+                <div class="field">
+                    <label for="{{ lock_form.new_passphrase_confirm.id_for_label }}">Confirm passphrase</label>
+                    {{ lock_form.new_passphrase_confirm }}
+                    {% for error in lock_form.new_passphrase_confirm.errors %}
+                        <span class="field-error">{{ error }}</span>
+                    {% endfor %}
+                    <span class="field-hint">
+                        Forgotten passphrases cannot be recovered&mdash;even by administrators. If lost, the file can only be trashed or deleted.
+                    </span>
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Enable passphrase lock</button>
+                    <a href="{% url 'vault:file_detail' vault_file.id %}" class="btn btn-ghost">Cancel</a>
+                </div>
+            </form>
+        </section>
+    {% else %}
+        <div class="stack-form">
+            <section class="panel panel-narrow">
+                <h2 class="panel-title">Change passphrase</h2>
+                <p class="muted">Enter the current passphrase to re-wrap this file's encryption key under a new passphrase.</p>
+
+                <form method="post" class="stack-form profile-meta">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="change">
+
+                    {% if change_form.non_field_errors %}
+                        <div class="alert" role="alert">
+                            {% for error in change_form.non_field_errors %}
+                                <div>{{ error }}</div>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+
+                    <div class="field">
+                        <label for="{{ change_form.current_passphrase.id_for_label }}">Current passphrase</label>
+                        {{ change_form.current_passphrase }}
+                        {% for error in change_form.current_passphrase.errors %}
+                            <span class="field-error">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+
+                    <div class="field">
+                        <label for="{{ change_form.new_passphrase.id_for_label }}">New passphrase</label>
+                        {{ change_form.new_passphrase }}
+                        {% for error in change_form.new_passphrase.errors %}
+                            <span class="field-error">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+
+                    <div class="field">
+                        <label for="{{ change_form.new_passphrase_confirm.id_for_label }}">Confirm new passphrase</label>
+                        {{ change_form.new_passphrase_confirm }}
+                        {% for error in change_form.new_passphrase_confirm.errors %}
+                            <span class="field-error">{{ error }}</span>
+                        {% endfor %}
+                        <span class="field-hint">
+                            Minimum 8 characters. Forgotten passphrases cannot be recovered&mdash;even by administrators.
+                        </span>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Update passphrase</button>
+                        <a href="{% url 'vault:file_detail' vault_file.id %}" class="btn btn-ghost">Cancel</a>
+                    </div>
+                </form>
+            </section>
+
+            <section class="panel panel-narrow">
+                <h2 class="panel-title">Remove passphrase lock</h2>
+                <p class="muted">
+                    Return this file to standard vault encryption. Anyone with access to this file will be able to download it without entering a passphrase.
+                </p>
+
+                <form
+                    method="post"
+                    class="stack-form profile-meta"
+                    data-confirm
+                    data-confirm-title="Remove passphrase lock?"
+                    data-confirm-message="This removes the passphrase requirement from '{{ vault_file.original_name }}'. Anyone with access to this file will be able to download it using standard vault encryption."
+                    data-confirm-ok="Remove lock"
+                    data-confirm-variant="danger"
+                >
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="remove">
+
+                    {% if remove_form.non_field_errors %}
+                        <div class="alert" role="alert">
+                            {% for error in remove_form.non_field_errors %}
+                                <div>{{ error }}</div>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+
+                    <div class="field">
+                        <label for="{{ remove_form.current_passphrase.id_for_label }}">Current passphrase</label>
+                        {{ remove_form.current_passphrase }}
+                        {% for error in remove_form.current_passphrase.errors %}
+                            <span class="field-error">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-danger-ghost">Remove passphrase lock</button>
+                    </div>
+                </form>
+            </section>
+        </div>
+    {% endif %}
+</main>
+{% endblock %}
