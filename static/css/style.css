@@ -1769,3 +1769,97 @@ a.page-link:hover {
         width: 100%;
     }
 }
+
+/* Bulk selection & action bar */
+.bulk-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
+    margin-bottom: 1rem;
+    padding: 0.65rem 1rem;
+    border-color: var(--accent);
+}
+
+.bulk-bar[hidden] {
+    display: none;
+}
+
+.bulk-bar-count {
+    font-size: 0.875rem;
+    white-space: nowrap;
+}
+
+.bulk-bar-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.bulk-move-form {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.bulk-move-form .filter-select {
+    height: 32px;
+    padding: 0 0.6rem;
+    font-size: 0.82rem;
+    max-width: 240px;
+}
+
+.file-list-select-header {
+    padding: 0.55rem 1rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-subtle);
+}
+
+.bulk-select-all {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.82rem;
+    cursor: pointer;
+    user-select: none;
+}
+
+.bulk-check-cell {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    cursor: pointer;
+}
+
+.bulk-check-spacer {
+    display: inline-block;
+    width: 16px;
+    flex-shrink: 0;
+}
+
+.bulk-checkbox {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+}
+
+.file-row.is-selected {
+    background: var(--surface-subtle);
+}
+
+@media (max-width: 700px) {
+    .bulk-bar-actions,
+    .bulk-move-form {
+        width: 100%;
+    }
+
+    .bulk-move-form .filter-select {
+        flex: 1 1 auto;
+        max-width: none;
+    }
+}

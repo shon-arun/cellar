@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}{% if current_folder and not is_global_filter %}{{ current_folder.name }} — {% endif %}Vault — cellar{% endblock %}
 
@@ -245,10 +246,93 @@
     {% endif %}
 
     {% if page_obj %}
+        {% if manageable_count %}
+            <div class="bulk-bar panel" id="vault-bulk-bar" hidden aria-live="polite">
+                <span class="bulk-bar-count">
+                    <strong id="bulk-selected-count">0</strong> selected
+                </span>
+
+                <div class="bulk-bar-actions">
+                    <form
+                        id="bulk-move-form"
+                        action="{% url 'vault:file_bulk_action' %}"
+                        method="post"
+                        class="bulk-move-form"
+                    >
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="move">
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <div data-bulk-inputs></div>
+                        <select
+                            name="target_folder"
+                            aria-label="Destination folder"
+                            class="filter-select"
+                        >
+                            <option value="">Vault root</option>
+                            {% for option in bulk_folder_options %}
+                                <option value="{{ option.id }}">{{ option.label }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="btn btn-ghost btn-sm">Move</button>
+                    </form>
+
+                    <form
+                        id="bulk-trash-form"
+                        action="{% url 'vault:file_bulk_action' %}"
+                        method="post"
+                        class="inline-form"
+                        data-confirm
+                        data-confirm-title="Move selected files to trash?"
+                        data-confirm-message="Selected files will be hidden from the vault and unavailable for download until restored."
+                        data-confirm-ok="Move to trash"
+                        data-confirm-variant="danger"
+                    >
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="trash">
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <div data-bulk-inputs></div>
+                        <button type="submit" class="btn btn-danger-ghost btn-sm">Move to trash</button>
+                    </form>
+
+                    <button type="button" class="btn btn-ghost btn-sm" id="bulk-clear-btn">Clear</button>
+                </div>
+            </div>
+        {% endif %}
+
         <section class="panel file-list-panel">
+            {% if manageable_count %}
+                <div class="file-list-select-header">
+                    <label class="bulk-select-all">
+                        <input
+                            type="checkbox"
+                            id="bulk-select-all"
+                            class="bulk-checkbox"
+                            aria-label="Select all manageable files on this page"
+                        >
+                        <span class="muted">Select all on page ({{ manageable_count }})</span>
+                    </label>
+                </div>
+            {% endif %}
+
             <ul class="file-list">
                 {% for file in page_obj %}
-                    <li class="file-row">
+                    <li class="file-row" data-file-row>
+                        {% if manageable_count %}
+                            {% if file.can_manage %}
+                                <label class="bulk-check-cell">
+                                    <input
+                                        type="checkbox"
+                                        value="{{ file.id }}"
+                                        class="bulk-checkbox"
+                                        data-bulk-item
+                                        aria-label="Select {{ file.original_name }}"
+                                    >
+                                </label>
+                            {% else %}
+                                <span class="bulk-check-spacer" aria-hidden="true"></span>
+                            {% endif %}
+                        {% endif %}
+
                         <div class="file-row-main">
                             <a href="{% url 'vault:file_detail' file.id %}" class="file-row-name">{{ file.original_name }}</a>
                             <span class="file-row-meta muted">
