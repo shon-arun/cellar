@@ -9,15 +9,41 @@ from django.urls import reverse_lazy
 from .forms import ProfileAvatarForm, UserUpdateForm
 from .models import Profile
 
-from django.db.models import Q
+from vault.models import Visibility
+from vault.views import get_visible_files_queryset
+
+from django.db.models import Count, Q, Sum
 from django.core.paginator import Paginator
 
 User = get_user_model()
 
 # Create your views here.
+RECENT_FILES_LIMIT = 6
+
 @login_required
 def home(request):
-    return render(request, 'core/home.html')
+    visible_files = get_visible_files_queryset(request.user)
+    stats = visible_files.aggregate(
+        total_files=Count('id'),
+        private_count=Count('id', filter=Q(visibility=Visibility.PRIVATE)),
+        shared_count=Count('id', filter=Q(visibility=Visibility.SHARED)),
+        total_size=Sum('size_bytes'),
+    )
+    recent_files = (
+        visible_files
+        .select_related('owner', 'folder')
+        .prefetch_related('tags')
+        .order_by('-created_at')[:RECENT_FILES_LIMIT]
+    )
+
+    context = {
+        'total_files': stats['total_files'] or 0,
+        'private_count': stats['private_count'] or 0,
+        'shared_count': stats['shared_count'] or 0,
+        'total_size': stats['total_size'] or 0,
+        'recent_files': recent_files,
+    }
+    return render(request, 'core/home.html', context)
 
 USERS_PER_PAGE = 12
 

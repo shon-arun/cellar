@@ -4,16 +4,84 @@
 
 {% block content %}
 <main class="container">
-    <div class="page-header">
-        <h1>Welcome back, {{ user.username }}</h1>
-        <p class="muted">Your local cellar workspace is ready.</p>
+    <div class="page-header directory-header">
+        <div>
+            <h1>Welcome back, {{ user.username }}</h1>
+            <p class="muted">Your encrypted cellar workspace.</p>
+        </div>
+
+        <div class="vault-header-actions">
+            <a href="{% url 'vault:file_list' %}" class="btn btn-ghost">Open vault</a>
+            <a href="{% url 'vault:file_upload' %}" class="btn btn-primary">Upload file</a>
+        </div>
     </div>
 
-    <section class="panel">
-        <h2 class="panel-title">Workspace</h2>
-        <p class="muted">
-            Authentication and access control are active. Once you decide what cellar stores or tracks, its main views will live here.
-        </p>
+    <section class="stats-grid" aria-label="Vault overview">
+        <div class="panel stat-card">
+            <span class="stat-label">Total files</span>
+            <span class="stat-value mono">{{ total_files }}</span>
+        </div>
+        <div class="panel stat-card">
+            <span class="stat-label">Private</span>
+            <span class="stat-value mono">{{ private_count }}</span>
+        </div>
+        <div class="panel stat-card">
+            <span class="stat-label">Shared</span>
+            <span class="stat-value mono">{{ shared_count }}</span>
+        </div>
+        <div class="panel stat-card">
+            <span class="stat-label">Encrypted size</span>
+            <span class="stat-value mono">{{ total_size|filesizeformat }}</span>
+        </div>
     </section>
+
+    <div class="section-header">
+        <h2 class="panel-title">Recent files</h2>
+        {% if total_files > recent_files|length %}
+            <a href="{% url 'vault:file_list' %}" class="nav-link">View all &rarr;</a>
+        {% endif %}
+    </div>
+
+    {% if recent_files %}
+        <section class="panel file-list-panel">
+            <ul class="file-list">
+                {% for file in recent_files %}
+                    <li class="file-row">
+                        <div class="file-row-main">
+                            <a href="{% url 'vault:file_detail' file.id %}" class="file-row-name">{{ file.original_name }}</a>
+                            <span class="file-row-meta muted">
+                                <span class="mono">{{ file.size_bytes|filesizeformat }}</span>
+                                &middot;
+                                @{{ file.owner.username }}
+                                &middot;
+                                {{ file.created_at|date:"M j, Y" }}
+                                {% if file.folder %}
+                                    &middot;
+                                    <a href="{% url 'vault:file_list' %}?folder={{ file.folder.id }}" class="inline-folder-link">{{ file.folder.name }}</a>
+                                {% endif %}
+                            </span>
+                            {% if file.tags.all %}
+                                <div class="row-tags">
+                                    {% for tag in file.tags.all %}
+                                        <a href="{% url 'vault:file_list' %}?tag={{ tag.slug }}" class="tag-chip tag-chip-sm">#{{ tag.name }}</a>
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
+                        </div>
+
+                        <div class="file-row-actions">
+                            <span class="role-badge">{{ file.get_visibility_display }}</span>
+                            <a href="{% url 'vault:file_download' file.id %}" class="btn btn-ghost btn-sm">Download</a>
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+        </section>
+    {% else %}
+        <section class="panel empty-state">
+            <p class="muted">No files in the vault yet.</p>
+            <a href="{% url 'vault:file_upload' %}" class="btn btn-primary">Upload your first file</a>
+        </section>
+    {% endif %}
 </main>
 {% endblock %}
