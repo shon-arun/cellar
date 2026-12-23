@@ -8,7 +8,14 @@
         <div>
             <h1>Vault</h1>
             <p class="muted">
-                {{ files|length }} encrypted file{{ files|length|pluralize }}
+                {% if query %}
+                    {{ page_obj.paginator.count }} result{{ page_obj.paginator.count|pluralize }} for "{{ query }}"
+                {% else %}
+                    {{ page_obj.paginator.count }} encrypted file{{ page_obj.paginator.count|pluralize }}
+                {% endif %}
+                {% if page_obj.paginator.num_pages > 1 %}
+                    &middot; Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+                {% endif %}
             </p>
         </div>
 
@@ -23,10 +30,51 @@
         {% endfor %}
     {% endif %}
 
-    {% if files %}
+    <div class="vault-toolbar">
+        <div class="filter-tabs" role="tablist" aria-label="Filter by visibility">
+            <a
+                href="{% if query %}{% querystring visibility=None page=None %}{% else %}{% url 'vault:file_list' %}{% endif %}"
+                class="filter-tab{% if visibility == 'all' %} is-active{% endif %}"
+                {% if visibility == 'all' %}aria-current="page"{% endif %}
+            >All</a>
+            <a
+                href="{% querystring visibility='private' page=None %}"
+                class="filter-tab{% if visibility == 'private' %} is-active{% endif %}"
+                {% if visibility == 'private' %}aria-current="page"{% endif %}
+            >Private</a>
+            <a
+                href="{% querystring visibility='shared' page=None %}"
+                class="filter-tab{% if visibility == 'shared' %} is-active{% endif %}"
+                {% if visibility == 'shared' %}aria-current="page"{% endif %}
+            >Shared</a>
+        </div>
+
+        <form method="get" class="search-bar" role="search">
+            {% if visibility != 'all' %}
+                <input type="hidden" name="visibility" value="{{ visibility }}">
+            {% endif %}
+            <input
+                type="search"
+                name="q"
+                value="{{ query }}"
+                placeholder="Search files..."
+                aria-label="Search vault files"
+                class="search-input"
+            >
+            <button type="submit" class="btn btn-ghost">Search</button>
+            {% if query %}
+                <a
+                    href="{% if visibility != 'all' %}{% querystring q=None page=None %}{% else %}{% url 'vault:file_list' %}{% endif %}"
+                    class="btn btn-ghost"
+                >Clear</a>
+            {% endif %}
+        </form>
+    </div>
+
+    {% if page_obj %}
         <section class="panel file-list-panel">
             <ul class="file-list">
-                {% for file in files %}
+                {% for file in page_obj %}
                     <li class="file-row">
                         <a href="{% url 'vault:file_detail' file.id %}" class="file-row-main">
                             <span class="file-row-name">{{ file.original_name }}</span>
@@ -47,10 +95,19 @@
                 {% endfor %}
             </ul>
         </section>
+
+        {% include "partials/pagination.html" %}
     {% else %}
         <section class="panel empty-state">
-            <p class="muted">No encrypted files in the vault yet.</p>
-            <a href="{% url 'vault:file_upload' %}" class="btn btn-primary">Upload your first file</a>
+            {% if query or visibility != 'all' %}
+                <p class="muted">
+                    No {% if visibility != 'all' %}{{ visibility }} {% endif %}files matched{% if query %} "{{ query }}"{% endif %}.
+                </p>
+                <a href="{% url 'vault:file_list' %}" class="btn btn-ghost">Show all files</a>
+            {% else %}
+                <p class="muted">No encrypted files in the vault yet.</p>
+                <a href="{% url 'vault:file_upload' %}" class="btn btn-primary">Upload your first file</a>
+            {% endif %}
         </section>
     {% endif %}
 </main>
