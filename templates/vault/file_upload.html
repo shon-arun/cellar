@@ -1,6 +1,11 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}Upload file — cellar{% endblock %}
+
+{% block scripts %}
+    <script src="{% static 'js/upload_progress.js' %}" defer></script>
+{% endblock %}
 
 {% block content %}
 <main class="container">
@@ -10,7 +15,7 @@
     </div>
 
     <section class="panel panel-narrow">
-        <form method="post" enctype="multipart/form-data" class="stack-form">
+        <form method="post" enctype="multipart/form-data" class="stack-form" data-upload-form>
             {% csrf_token %}
 
             {% if form.non_field_errors %}
@@ -20,6 +25,8 @@
                     {% endfor %}
                 </div>
             {% endif %}
+
+            <div class="alert" role="alert" data-upload-error hidden></div>
 
             <div class="field">
                 <label for="{{ form.file.id_for_label }}">File</label>
@@ -64,9 +71,27 @@
                 {% endfor %}
             </div>
 
+            <div class="upload-progress" data-upload-progress hidden>
+                <div class="upload-progress-header">
+                    <span data-upload-status>Uploading...</span>
+                    <span class="mono muted" data-upload-detail>0%</span>
+                </div>
+                <div class="progress-track">
+                    <div
+                        class="progress-fill"
+                        role="progressbar"
+                        aria-valuemin="0"
+                        aria-valuemax="100"
+                        aria-valuenow="0"
+                        data-upload-bar
+                    ></div>
+                </div>
+            </div>
+
             <div class="form-actions">
-                <button type="submit" class="btn btn-primary">Encrypt &amp; upload</button>
-                <a href="{% url 'vault:file_list' %}" class="btn btn-ghost">Cancel</a>
+                <button type="submit" class="btn btn-primary" data-upload-submit>Encrypt &amp; upload</button>
+                <a href="{% url 'vault:file_list' %}" class="btn btn-ghost" data-upload-cancel-link>Cancel</a>
+                <button type="button" class="btn btn-danger-ghost" data-upload-abort hidden>Cancel upload</button>
             </div>
         </form>
     </section>

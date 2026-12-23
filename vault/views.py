@@ -8,7 +8,7 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
@@ -186,6 +186,7 @@ def file_list(request):
 @login_required
 def file_upload(request):
     if request.method == 'POST':
+        is_xhr = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
         form = FileUploadForm(request.POST, request.FILES, user=request.user)
         if form.is_valid():
             uploaded_file = form.cleaned_data['file']
@@ -215,7 +216,18 @@ def file_upload(request):
                 raise
 
             messages.success(request, f'Uploaded "{vault_file.original_name}".')
-            return redirect('vault:file_detail', file_id=vault_file.id)
+            detail_url = reverse('vault:file_detail', kwargs={'file_id': vault_file.id})
+            if is_xhr:
+                return JsonResponse({'redirect_url': detail_url})
+            return redirect(detail_url)
+
+        if is_xhr:
+            errors = [
+                msg
+                for field_errors in form.errors.values()
+                for msg in field_errors
+            ]
+            return JsonResponse({'errors': errors}, status=400)
     else:
         initial = {}
         folder_param = request.GET.get('folder', '').strip()
